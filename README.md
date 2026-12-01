@@ -6,6 +6,7 @@ A central place for me to store some reusable skills.
 - [gpui-editor](./skills/gpui-editor/SKILL.md): Skill for adding editor components to a [GPUI](https://gpui.rs/) app
 - [gpui-style](./skills/gpui-style/SKILL.md): Skill for styling [GPUI](https://gpui.rs/) apps
 - [automerge-rust](./skills/automerge-rust/SKILL.md): Skill for working with [Automerge](https://github.com/automerge/automerge) in Rust
+- [roc](./skills/roc/SKILL.md) — Write and test Roc 0.1.0 programs, from pure functions to platform I/O
 - [ratatui](./skills/ratatui/SKILL.md): Skill for working building TUIs in Rust with [Ratatui](https://github.com/ratatui/ratatui)
 - [tanstack-start-stack](./skills/tanstack-start-stack/SKILL.md): Build React apps with TanStack Start, shadcn/ui, URL-driven queries and tables, and Drizzle on D1
 - [smart-brevity](./skills/smart-brevity/SKILL.md): Skill for writing like Axios
