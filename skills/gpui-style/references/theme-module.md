@@ -2,10 +2,8 @@
 
 Drop-in module. Add `mod theme;` to your crate, call `theme::init(cx)` inside `application().run(...)`, then read tokens with `cx.theme()`.
 
-The core module and the skill's primary-pair/Save examples were compile-checked
-on GPUI revision `4c7244790a075e862eeb4e5ccc12d6c8f5da6f7e` (macOS), with and
-without this module's `serde` feature. This checks type compatibility, not visual
-contrast or native interaction behavior. Verify other revisions before copying.
+The core module was compile-checked on macOS against the published GPUI 0.3.0
+crate with the module's `serde` feature enabled and disabled.
 
 Contents: [Layout](#layout) · [Types](#the-module) · [Wiring it up](#wiring-it-up) · [Switching themes](#switching-themes) · [Runtime config](#runtime-configuration) · [Validation](#validation) · [Extending](#extending-the-token-set)
 
@@ -402,9 +400,12 @@ pub fn init(cx: &mut App) {
 }
 
 // main.rs
+use gpui::TaskExt;
+
 application().run(|cx: &mut App| {
     theme::init(cx);
-    cx.open_window(opts, |_w, cx| cx.new(|cx| Workspace::new(cx))).unwrap();
+    cx.open_window(opts, |_w, cx| cx.new(|cx| Workspace::new(cx)))
+        .detach_and_log_err(cx);
     cx.activate(true);
 });
 ```

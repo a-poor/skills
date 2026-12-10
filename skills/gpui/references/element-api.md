@@ -7,7 +7,7 @@
 The `Element` trait requires implementing two associated types and five methods:
 
 ```rust
-pub trait Element: 'static + IntoElement {
+pub trait Element: 'static + Sized {
     type RequestLayoutState: 'static;
     type PrepaintState: 'static;
 
@@ -293,23 +293,12 @@ fn paint(
 
 ## IntoElement Integration
 
-Elements must also implement `IntoElement` to be used as children:
+GPUI 0.3 implements `IntoElement` for every `T: Element`. Pass a custom
+element directly to `.child()`. A component that implements `RenderOnce`
+uses `#[derive(IntoElement)]`.
 
 ```rust
-impl IntoElement for MyElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-```
-
-This allows your custom element to be used directly in the element tree:
-
-```rust
-div()
-    .child(MyElement::new()) // Works because of IntoElement
+div().child(MyElement::new())
 ```
 
 ## Common Parameters

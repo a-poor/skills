@@ -68,8 +68,8 @@ report the last observed state instead of returning an old image as current.
 
 ## Screenshot support and fallback
 
-At Zed revision `a19e19440d4102668830a9da579c3ee71d2fbf1a`,
-[`Window::render_to_image()`](https://github.com/zed-industries/zed/blob/a19e19440d4102668830a9da579c3ee71d2fbf1a/crates/gpui/src/window.rs#L3091-L3098)
+In GPUI 0.3.0,
+[`Window::render_to_image()`](https://github.com/zed-industries/gpui/blob/v0.3.0/crates/gpui/src/window.rs#L3550-L3557)
 returns an RGBA image of the most recently rendered scene. It does not advance
 the app, render pending state, or present the frame on screen.
 
@@ -78,9 +78,9 @@ the app, render pending state, or present the frame on screen.
   required GPUI and backend features into the development build after checking
   the pinned manifests.
 - Backend support is required. The
-  [platform default](https://github.com/zed-industries/zed/blob/a19e19440d4102668830a9da579c3ee71d2fbf1a/crates/gpui/src/platform.rs#L1482-L1488)
+  [platform default](https://github.com/zed-industries/gpui/blob/v0.3.0/crates/gpui/src/platform.rs#L1548-L1554)
   returns an unsupported error; the
-  [macOS backend](https://github.com/zed-industries/zed/blob/a19e19440d4102668830a9da579c3ee71d2fbf1a/crates/gpui_macos/src/window.rs#L2400-L2404)
+  [macOS backend](https://github.com/zed-industries/gpui/blob/v0.3.0/crates/gpui_platform_macos/src/window.rs#L2601-L2605)
   forwards to its renderer. Do not assume feature availability guarantees capture
   on every backend, renderer, or headless test platform.
 - Scene capture covers GPUI-rendered content. OS-provided titlebar controls,

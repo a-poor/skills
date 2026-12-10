@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile and run selected Markdown recipes against a verified Zed checkout."""
+"""Compile and run selected Markdown recipes against the GPUI release."""
 
 import argparse
 import json
@@ -10,7 +10,8 @@ import subprocess
 import tempfile
 
 
-REVISION = "4c7244790a075e862eeb4e5ccc12d6c8f5da6f7e"
+VERSION = "0.3.0"
+REVISION = "531fd5df2f7fb9c6f8406f885c5254dfa5755ba9"  # v0.3.0
 ROOT = Path(__file__).resolve().parents[2]
 REFERENCES = ROOT / "skills/gpui/references"
 RECIPES = {
@@ -47,21 +48,20 @@ def extract(filename, name):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--zed-checkout", type=Path, help="checkout at the recorded revision")
+    parser.add_argument("--gpui-checkout", type=Path, help="use a standalone checkout at the release tag")
     parser.add_argument("--target-dir", type=Path, default=ROOT / "validation/gpui/target")
     parser.add_argument("--online", action="store_true", help="allow Cargo to download missing dependencies")
     args = parser.parse_args()
 
-    checkout = args.zed_checkout
-    if checkout is None:
-        cached = Path.home() / ".cargo/git/checkouts"
-        checkout = next((p for p in sorted(cached.glob("zed-*/*")) if revision(p) == REVISION), None)
-    if checkout is None or revision(checkout) != REVISION:
-        parser.error(f"provide --zed-checkout at {REVISION}; the default searches Cargo's cache")
-    checkout = checkout.resolve()
-    # A matching HEAD does not establish that the source is unchanged.
-    if subprocess.run(["git", "-C", str(checkout), "diff", "--quiet", "HEAD"]).returncode:
-        parser.error("the Zed checkout has tracked modifications; use a clean checkout")
+    checkout = args.gpui_checkout
+    dependency = f'version = "={VERSION}"'
+    if checkout is not None:
+        checkout = checkout.resolve()
+        if revision(checkout) != REVISION or not (checkout / "crates/gpui/Cargo.toml").is_file():
+            parser.error(f"--gpui-checkout must point to the GPUI repository root at {REVISION}")
+        if subprocess.run(["git", "-C", str(checkout), "diff", "--quiet", "HEAD"]).returncode:
+            parser.error("the GPUI checkout has tracked modifications; use a clean checkout")
+        dependency = "path = " + json.dumps(str(checkout / "crates/gpui"))
 
     modules = []
     for name, blocks in RECIPES.items():
@@ -72,24 +72,19 @@ def main():
         fixture = Path(directory)
         (fixture / "src").mkdir()
         (fixture / "src/lib.rs").write_text("\n\n".join(modules) + "\n")
-        # Start from the pinned workspace lock, rather than resolving every
-        # transitive dependency afresh. Cargo adds the generated consumer package
-        # and prunes unrelated workspace packages in this disposable copy.
-        shutil.copyfile(checkout / "Cargo.lock", fixture / "Cargo.lock")
+        if checkout is not None:
+            shutil.copyfile(checkout / "Cargo.lock", fixture / "Cargo.lock")
         manifest = '''[package]
 name = "skills-gpui-validation"
 version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-gpui = { path = GPUI_PATH, default-features = false, features = ["test-support"] }
-
-[patch.crates-io]
-async-task = { git = "https://github.com/smol-rs/async-task.git", rev = "b4486cd71e4e94fbda54ce6302444de14f4d190e" }
+gpui = { GPUI_SOURCE, default-features = false, features = ["test-support"] }
 
 [profile.dev]
 debug = 0
-'''.replace("GPUI_PATH", json.dumps(str(checkout / "crates/gpui")))
+'''.replace("GPUI_SOURCE", dependency)
         (fixture / "Cargo.toml").write_text(manifest)
         command = [
             "cargo", "test", "--quiet", "--lib", "--manifest-path", str(fixture / "Cargo.toml"),
@@ -97,7 +92,7 @@ debug = 0
         ]
         if not args.online:
             command.append("--offline")
-        print(f"Checking {len(RECIPES)} Markdown recipes against Zed {REVISION}", flush=True)
+        print(f"Checking {len(RECIPES)} Markdown recipes against GPUI {VERSION} ({checkout or 'crates.io'})", flush=True)
         subprocess.run(command, check=True)
 
 

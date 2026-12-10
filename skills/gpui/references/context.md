@@ -34,19 +34,25 @@ impl MyComponent {
 }
 ```
 
-### App - Global Context
+### Desktop application startup
 
 ```rust
-fn main() {
-    let app = gpui_platform::application();
-    app.run(|cx: &mut App| {
-        // Create entities
-        let entity = cx.new(|cx| MyState::default());
+use gpui::{AppContext, Context, IntoElement, QuitMode, Render, TaskExt, Window};
 
-        // Open windows
-        cx.open_window(WindowOptions::default(), |window, cx| {
-            cx.new(|cx| Root::new(window, cx))
-        }).expect("open root window");
+struct Greeting;
+
+impl Render for Greeting {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        "Hello, GPUI!"
+    }
+}
+
+fn main() {
+    let app = gpui_platform::application().with_quit_mode(QuitMode::LastWindowClosed);
+    app.run(|cx| {
+        cx.open_window(Default::default(), |_, cx| cx.new(|_| Greeting))
+            .detach_and_log_err(cx);
+        cx.activate(true);
     });
 }
 ```

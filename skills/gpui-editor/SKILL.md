@@ -71,10 +71,10 @@ Skip until a feature demands them: multi-cursor (but adopt the selection *shape*
 - **Vertical movement needs a pixel goal column**, not a character column (tabs, ligatures, proportional fonts break column math).
 - **Buffer coordinates ≠ display coordinates.** The moment soft wrap (or folding) exists, keep them as distinct Rust types.
 - **Styles resolve by name at paint time** ("keyword" → theme color), so theme switches never re-parse; style sources merge in a fixed priority: syntax < semantic tokens < decorations < selection/IME.
-- GPUI is pre-1.0: pin a revision, and verify signatures against the vendored checkout under `~/.cargo/git/checkouts/` rather than guessing.
+- Check signatures against the GPUI version in the app's `Cargo.lock`. For git or path dependencies, find the resolved source with `cargo metadata --format-version 1`.
 
 ## Where to read real code
 
-- **Runnable from-scratch examples (start here):** Zed repo `crates/gpui/examples/input.rs` (single-line; note the defects listed in core-editing.md) and `crates/gpui/examples/view_example/example_editor.rs` (multi-line + blink + tests).
+- The standalone GPUI repository has runnable [single-line input](https://github.com/zed-industries/gpui/blob/v0.3.0/crates/gpui/examples/input.rs) and [multi-line editor](https://github.com/zed-industries/gpui/tree/v0.3.0/crates/gpui/examples/view_example) examples.
 - **Zed's editor** (the maximal design): `crates/rope/`, `crates/text/` (buffer/anchors/undo), `crates/editor/src/display_map.rs` (module doc = the architecture essay), `crates/editor/src/element.rs` (EditorElement), `selections_collection.rs`, `movement.rs`, `input.rs` (IME), `scroll/`.
 - **gpui-component's editor** (the mid-size design point — ~50K-line ceiling, one team): engine at `crates/base/src/input/base/state.rs`, paint/virtualization in `crates/base/src/input/base/element.rs`, highlighter seam in `crates/base/src/input/editor/highlighting.rs` + `crates/ui/src/highlighter/`, search/undo/decorations/lsp under `crates/base/src/input/editor/`.

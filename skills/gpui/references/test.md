@@ -80,11 +80,7 @@ fn test_entity_operations(cx: &mut TestAppContext) {
 #[gpui::test]
 fn test_with_window(cx: &mut TestAppContext) {
     // Create window with component
-    let window = cx.update(|cx| {
-        cx.open_window(Default::default(), |_, cx| {
-            cx.new(|cx| MyComponent::new(cx))
-        }).unwrap()
-    });
+    let window = cx.add_window(|_, cx| MyComponent::new(cx));
 
     // Convert to visual context
     let mut cx = VisualTestContext::from_window(window.into(), cx);

@@ -6,8 +6,7 @@
 
 The basic entity, event, async, timer, and deferred-update examples below are
 self-contained test modules. The source repository's `validation/gpui/check.py`
-extracts and executes these marked examples against Zed revision
-`4c7244790a075e862eeb4e5ccc12d6c8f5da6f7e`. Other examples that use application
+extracts and executes these marked examples against GPUI 0.3.0. Examples that use application
 types are sketches to adapt to the consumer project.
 
 ### Basic Entity Testing
@@ -97,11 +96,7 @@ actions!(my_app, [Increment, Decrement]);
 
 #[gpui::test]
 fn test_action_dispatch(cx: &mut TestAppContext) {
-    let window = cx.update(|cx| {
-        cx.open_window(Default::default(), |_, cx| {
-            cx.new(|cx| MyComponent::new(cx))
-        }).unwrap()
-    });
+    let window = cx.add_window(|_, cx| MyComponent::new(cx));
 
     let mut cx = VisualTestContext::from_window(window.into(), cx);
     let counter = window.root(&mut cx).unwrap();

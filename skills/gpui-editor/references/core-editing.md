@@ -1,11 +1,11 @@
 # Core editing loop (plain text)
 
-**Contents:** [Architecture](#the-architecture-in-one-diagram) · [State](#1-the-state-entity) · [Actions](#2-actions--key-bindings) · [EntityInputHandler](#3-entityinputhandler--the-ime-contract) · [Custom Element](#4-the-custom-element) · [Mouse](#5-mouse-handling) · [Render wiring](#6-render-focus--key_context--actions) · [Cursor blink](#7-cursor-blink) · [Checklist](#minimal-editor-checklist) · [Upstream defects](#known-defects-in-the-upstream-example)
+**Contents:** [Architecture](#the-architecture-in-one-diagram) · [State](#1-the-state-entity) · [Actions](#2-actions--key-bindings) · [EntityInputHandler](#3-entityinputhandler--the-ime-contract) · [Custom Element](#4-the-custom-element) · [Mouse](#5-mouse-handling) · [Render wiring](#6-render-focus--key_context--actions) · [Cursor blink](#7-cursor-blink) · [Checklist](#minimal-editor-checklist)
 
-The spine every editor level shares — single-line field through code editor. Runnable ground truth in the Zed repo:
+Run these examples from the root of the standalone GPUI repository.
 
-- `crates/gpui/examples/input.rs` (~780 lines) — single-line input with selection, IME, clipboard, mouse. `cargo run -p gpui --example input`
-- `crates/gpui/examples/view_example/example_editor.rs` (~550 lines) — multi-line editor with blink, focus subscriptions, tests. `cargo run -p gpui --example view_example`
+- `cargo run -p gpui --example input` opens the single-line input with selection, IME, clipboard, and mouse handling. [input.rs](https://github.com/zed-industries/gpui/blob/v0.3.0/crates/gpui/examples/input.rs)
+- `cargo run -p gpui --example view_example` opens the multi-line editor with cursor blink and focus subscriptions. [example_editor.rs](https://github.com/zed-industries/gpui/blob/v0.3.0/crates/gpui/examples/view_example/example_editor.rs)
 
 For multi-line layout and wrapping see multiline-and-wrap.md; for styled/highlighted text see highlighting.md.
 
@@ -192,11 +192,17 @@ fn replace_and_mark_text_in_range(&mut self, range_utf16: Option<Range<usize>>, 
                     + &self.content[range.end..]).into();
     self.marked_range = (!new_text.is_empty())
         .then(|| range.start..range.start + new_text.len());
-    // new_selected_range_utf16 is RELATIVE to the inserted text — rebase by range.start
-    self.selected_range = new_selected_range_utf16.as_ref()
-        .map(|r| self.range_from_utf16(r))
-        .map(|r| range.start + r.start..range.start + r.end)
+    // Rebase both UTF-16 offsets before converting them to document byte indices.
+    let start_utf16 = self.offset_to_utf16(range.start);
+    let length_utf16 = new_text.encode_utf16().count();
+    self.selected_range = new_selected_range_utf16
+        .map(|r| {
+            let start = start_utf16 + r.start.min(length_utf16);
+            let end = start_utf16 + r.end.min(length_utf16);
+            self.range_from_utf16(&(start..end))
+        })
         .unwrap_or_else(|| range.start + new_text.len()..range.start + new_text.len());
+    self.selection_reversed = false;
     cx.notify();
 }
 
@@ -219,11 +225,6 @@ The composition (marked) range renders with an underline — see highlighting.md
 
 ```rust
 struct TextElement { input: Entity<TextInput> }
-
-impl IntoElement for TextElement {
-    type Element = Self;
-    fn into_element(self) -> Self { self }
-}
 
 struct PrepaintState {
     line: Option<ShapedLine>,
@@ -419,11 +420,7 @@ impl EventEmitter<InputEvent> for TextInput {}
 
 Deps: `unicode-segmentation` for graphemes/words; `gpui_platform::application()` for the entry point.
 
-## Known defects in the upstream example
-
-Don't copy these from `input.rs` verbatim:
-
-- `character_index_for_point` computes `point.x - line_point.x` where `line_point` is already the *localized* point — it should pass `line_point.x` to `index_for_x`. It also `assert_eq!(last_layout.text, self.content)`, which **panics while the placeholder is shown** — guard on `content.is_empty()` first.
-- `replace_and_mark_text_in_range`'s selection rebase adds `range.start` to the start but `range.end` to the end (asymmetric; wrong when the replaced range is non-empty). Use the symmetric rebase in §3.
-- Key bindings registered with context `None` despite the element's `key_context("TextInput")` — pass `Some("TextInput")`.
-- No undo — see undo.md.
+In GPUI 0.3.0, `input.rs` localizes pointer coordinates once and returns `None`
+when the cached layout shows a placeholder. Its tests cover UTF-16 selections
+and marked text. When embedding the example in a larger app, scope its key
+bindings to `Some("TextInput")` and add [undo](undo.md) if the field needs it.

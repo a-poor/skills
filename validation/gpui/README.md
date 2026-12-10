@@ -1,22 +1,24 @@
 # GPUI recipe validation
 
-Run from the repository root with Python 3, Cargo, and a clean Zed checkout at
-`4c7244790a075e862eeb4e5ccc12d6c8f5da6f7e`:
+Run from the repository root with Python 3 and Cargo. The default validates the
+published `gpui = "=0.3.0"` crate offline. On the first run, allow Cargo to
+fetch the dependencies.
 
 ```sh
-python3 validation/gpui/check.py --zed-checkout /path/to/zed
+python3 validation/gpui/check.py --online
+python3 validation/gpui/check.py
 ```
 
-Omit `--zed-checkout` to find that revision in Cargo's git cache. The script
-checks the revision and tracked source changes, extracts marked Rust fences
-directly from the skill references, and runs a disposable consumer crate. It
-copies the pinned workspace's lockfile and applies GPUI's required `async-task`
-patch. Cargo may prune that copied lockfile or add the generated root package;
-the upstream checkout is not modified.
+To check the release source, pass a clean [standalone GPUI checkout](https://github.com/zed-industries/gpui/tree/v0.3.0).
 
-The default is offline. Use `--online` once if the dependencies are not cached.
-Use a Rust toolchain compatible with the checkout and install its host build
-prerequisites. This harness was exercised on macOS with Rust 1.100.0.
+```sh
+python3 validation/gpui/check.py --gpui-checkout /path/to/gpui
+```
+
+This mode checks HEAD against `v0.3.0` (`531fd5df2f7fb9c6f8406f885c5254dfa5755ba9`),
+rejects tracked changes, and copies the upstream lockfile into the temporary
+consumer. Both modes extract the same Rust fences from the skill references.
+The harness was exercised on macOS with Rust 1.100.1.
 Build outputs go to the ignored `validation/gpui/target` directory; use
 `--target-dir /path/to/target` to reuse another cache. Generated source and the
 consumer manifest are removed after the run, including on failure.
@@ -36,9 +38,10 @@ separate copies of those recipes. Add a marked block to `RECIPES` in `check.py`
 when expanding coverage. Missing or duplicate markers fail validation.
 
 This harness does not validate every GPUI reference, rendering pixels, native
-window movement, or platform controls. The earlier focused audit also exercised
-actions, themes, globals, model/view notifications, and modal keyboard navigation
-in temporary fixtures; those tests have not all been migrated here. Follow the
+window movement, or platform controls. An earlier audit on Zed revision
+`4c7244790a075e862eeb4e5ccc12d6c8f5da6f7e` also covered actions, themes,
+globals, model/view notifications, and modal keyboard navigation in temporary
+fixtures. Follow the
 [native checklist](../../skills/gpui/references/window.md#platform-differences-and-native-verification)
 in a visible consumer app for titlebar changes. The window reference records the
 separate native probe's passing checks and remaining verification gaps.

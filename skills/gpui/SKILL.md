@@ -5,27 +5,34 @@ description: >-
   keybindings, async work, contexts and entities, events and focus, custom elements,
   layout and styling, lists, overlays, text and assets, components, window chrome,
   testing, or development tooling for inspecting a running GPUI app. Verify APIs
-  against the project's pinned GPUI revision.
+  against the project's resolved GPUI version.
 ---
 
 ## Project setup
 
-Declare both crates directly in `Cargo.toml`. Import UI types such as `Render` and `App`
-from `gpui` and create the application with `gpui_platform`. Writing the entries explicitly
-avoids ambiguous package discovery with `cargo add --git`. Keep both revisions identical. `gpui_platform` ships with **no default features**, so the
-platform features must be enabled explicitly. `font-kit` enables the macOS text system — without
-it the app runs but renders no text. `wayland` and `x11` enable the Linux backends (no-ops on
-macOS, keep them for portability):
+GPUI lives in [zed-industries/gpui](https://github.com/zed-industries/gpui).
+For a new desktop app, use the published crates together. A UI library can
+depend on `gpui` alone when the caller creates the application.
 
 ```toml
 [dependencies]
-gpui = { git = "https://github.com/zed-industries/zed.git", rev = "4c7244790a075e862eeb4e5ccc12d6c8f5da6f7e" }
-gpui_platform = { git = "https://github.com/zed-industries/zed.git", rev = "4c7244790a075e862eeb4e5ccc12d6c8f5da6f7e", features = ["font-kit", "wayland", "x11"] }
-
-# This Zed revision uses the fork's task metadata API.
-[patch.crates-io]
-async-task = { git = "https://github.com/smol-rs/async-task.git", rev = "b4486cd71e4e94fbda54ce6302444de14f4d190e" }
+gpui = "0.3"
+gpui_platform = { version = "0.3", features = ["font-kit", "wayland", "x11"] }
 ```
+
+Start the app with `gpui_platform::application()`. On macOS, `font-kit` draws
+text glyphs. On Linux, enable the display backends you support. Windows uses
+its native backend without extra features. In 0.3, `App::open_window` returns
+a task. Await it to obtain the window handle, or use `.detach_and_log_err(cx)`
+at startup. See the [startup example](references/context.md#desktop-application-startup)
+and [platform prerequisites](https://github.com/zed-industries/gpui/blob/v0.3.0/docs/src/installation.md).
+
+When migrating a Zed git dependency, switch both crates to the same source
+and remove the old `async-task` patch if it was present solely for GPUI.
+For an unreleased API, pin both dependencies to the same `rev` from
+`https://github.com/zed-industries/gpui.git`. If Cargo reports incompatible
+`App` or `Entity` types, use `cargo tree -d` to find a dependency still
+bringing in a second copy of GPUI.
 
 ## Navigation
 
@@ -53,35 +60,18 @@ Load the relevant reference file based on the task:
 
 ## Ground truth
 
-When the project pins gpui via the Zed git repo, the vendored checkout under
-`~/.cargo/git/checkouts/zed-*/<rev>/crates/gpui/src/` is ground truth — verify any nontrivial API
-signature there (grep) before answering; several of this skill's own past errors came from guessing.
-
-When maintaining an API recipe, record the checked revision near it and
-compile-check representative consumers against a stated pin. Distinguish source
-inspection, compilation, headless tests, and native interaction checks; one does
-not establish the results of the others.
+Use the version and source in the consumer's `Cargo.lock`. For crates.io, read
+the matching [API docs](https://docs.rs/gpui/0.3.0/gpui/). For git, path, or
+legacy Zed dependencies, `cargo metadata --format-version 1` gives the
+resolved `gpui` package's `manifest_path`. Inspect its adjacent `src/` for
+signatures. The standalone repository also has [runnable examples](https://github.com/zed-industries/gpui/tree/v0.3.0/crates/gpui/examples).
 
 ### Focused verification coverage
 
-On Zed revision `4c7244790a075e862eeb4e5ccc12d6c8f5da6f7e` (macOS), representative
-action, context, async task, entity callback/model-view, event subscription,
-focus, `RenderOnce`, scrolling, and `uniform_list` snippets were compile-checked
-with minimal app-specific scaffolding. The startup helper and asset registration
-were checked against source. Headless GPUI tests exercised:
-
-- `set_global` and `update_global` notifying a dependent view through its observer.
-- Model notifications reaching a view, and reads of a separate entity during an update.
-- Modal Tab/Shift-Tab wrapping with background tab stops, including an empty modal.
-
-These checks cover selected recipes. Verify other examples and changed APIs
-against the consumer project's pin; native platform interaction remains a
-separate check.
-
-The source repository's `validation/gpui/check.py` harness extracts
-the marked entity, event, async, timer, deferred-update, and custom text-element
-examples directly from Markdown. Those checks are maintained separately from
-the earlier temporary audit fixtures described above.
+The skills repository's `validation/gpui/check.py` extracts and runs the marked
+entity, event, async task, timer, deferred-update, and custom text-element recipes
+against GPUI 0.3.0. The desktop startup example and action bindings were also
+compile-checked on macOS. Use a visible app for native interaction checks.
 
 ## Extended References
 

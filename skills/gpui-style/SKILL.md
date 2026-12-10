@@ -288,4 +288,4 @@ Load these as needed — do not read all three up front.
 
 ## Ground truth
 
-GPUI is pre-1.0 and its APIs move between commits. Before relying on any nontrivial signature (`Hsla` helpers, `BoxShadow` fields, `refresh_windows`, `WindowAppearance`), verify against the pinned revision — the vendored checkout under `~/.cargo/git/checkouts/zed-*/<rev>/crates/gpui/src/` is authoritative. The reference implementation defines its own `alpha`/`state_shift` helpers to reduce dependence on `Hsla`'s inherent methods; compile-check the module and representative consumers against the project's pin.
+Check styling APIs such as `Hsla` helpers, `BoxShadow` fields, and `WindowAppearance` against the GPUI version in the app's `Cargo.lock`. For a git or path dependency, locate the resolved source with `cargo metadata --format-version 1`. Compile-check the theme module and representative consumers against that version.

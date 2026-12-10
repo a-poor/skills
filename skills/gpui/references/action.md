@@ -6,14 +6,8 @@
 
 Actions provide declarative keyboard-driven UI interactions in GPUI.
 
-API signatures and modifier behavior below were checked against Zed revision
-`a19e19440d4102668830a9da579c3ee71d2fbf1a`. Check the project's pinned revision
-before adapting the examples.
-
-The simple actions, parameterized actions, and listener examples were also
-compile-checked with minimal enclosing types on GPUI revision
-`4c7244790a075e862eeb4e5ccc12d6c8f5da6f7e` (macOS). The newer OS-aware
-`secondary` path was source-checked, not exercised by that compilation.
+On GPUI 0.3.0, the simple and parameterized action examples were compile-checked
+on macOS with a minimal `Editor`. Modifier parsing was checked in the release source.
 
 **Key Concepts:**
 - Define actions with `actions!` macro or `#[derive(Action)]`
@@ -138,15 +132,15 @@ allows programmatic bindings without those derives.
 "-", "=", "[", "]", etc.  // Special characters
 ```
 
-At the revision above, `KeyBinding::new` uses `Keystroke::parse` without an OS.
+In GPUI 0.3.0, `KeyBinding::new` uses `Keystroke::parse` without an OS.
 Passing `"secondary-s"` to it fails parsing and panics. Use explicit platform
 bindings as in the quick start, or the OS-aware `KeyBinding::load(..., cx)` path,
 which calls `Keystroke::parse_with_os(..., cx.platform_info().os)`. Older revisions
 have a different `load` signature and may not support `secondary` at all.
 
-Sources: [listener signature](https://github.com/zed-industries/zed/blob/a19e19440d4102668830a9da579c3ee71d2fbf1a/crates/gpui/src/app/context.rs#L241-L250),
-[modifier parser](https://github.com/zed-industries/zed/blob/a19e19440d4102668830a9da579c3ee71d2fbf1a/crates/gpui/src/platform/keystroke.rs#L140-L176),
-[binding constructors](https://github.com/zed-industries/zed/blob/a19e19440d4102668830a9da579c3ee71d2fbf1a/crates/gpui/src/keymap/binding.rs#L31-L78).
+[Listener signature](https://github.com/zed-industries/gpui/blob/v0.3.0/crates/gpui/src/app/context.rs#L241-L250) ·
+[Modifier parser](https://github.com/zed-industries/gpui/blob/v0.3.0/crates/gpui/src/platform/keystroke.rs#L158-L176) ·
+[Binding constructors](https://github.com/zed-industries/gpui/blob/v0.3.0/crates/gpui/src/keymap/binding.rs#L31-L68)
 
 ## Action Naming
 

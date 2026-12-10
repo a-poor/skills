@@ -8,8 +8,7 @@ it between rendering phases, and installs a text cursor over its hitbox. Often
 lifecycle when custom interaction is needed.
 
 The implementation and the headless draw test below are extracted by the source
-repository's `validation/gpui/check.py` and checked against Zed
-revision `4c7244790a075e862eeb4e5ccc12d6c8f5da6f7e`.
+repository's `validation/gpui/check.py` for GPUI 0.3.0.
 Highlight ranges are UTF-8 byte offsets: supply sorted, non-overlapping ranges
 within the string and on character boundaries.
 
@@ -17,7 +16,7 @@ within the string and on character boundaries.
 ```rust
 use gpui::{
     App, Bounds, CursorStyle, Element, ElementId, GlobalElementId, HighlightStyle,
-    Hitbox, HitboxBehavior, InspectorElementId, IntoElement, LayoutId, Pixels,
+    Hitbox, HitboxBehavior, InspectorElementId, LayoutId, Pixels,
     SharedString, StyledText, Window,
 };
 use std::ops::Range;
@@ -26,14 +25,6 @@ pub struct SimpleText {
     id: ElementId,
     text: SharedString,
     highlights: Vec<(Range<usize>, HighlightStyle)>,
-}
-
-impl IntoElement for SimpleText {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 impl Element for SimpleText {

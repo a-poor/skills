@@ -112,15 +112,16 @@ cargo test -- --nocapture
 
 ### Test Configuration
 
-Enable test-support feature for GPUI tests:
+Enable GPUI's `test-support` on a dev-dependency from the same source and
+version as the app. For a crates.io consumer on 0.3, use this manifest entry.
 
 ```toml
-[features]
-test-support = ["gpui/test-support"]
+[dev-dependencies]
+gpui = { version = "0.3", features = ["test-support"] }
 ```
 
 ```bash
-cargo test --features test-support
+cargo test
 ```
 
 ### Advanced Test Execution
@@ -143,7 +144,7 @@ environment overrides against the pinned test runner.
 ### CI integration
 
 Use the consumer project's supported OS, Rust toolchain, and native dependencies.
-Run the headless suite with `cargo test --features test-support`; reserve visible
+Run the headless suite with `cargo test`; reserve visible
 app and native input checks for an environment with a display session. Headless
 input dispatch exercises GPUI routing but does not prove AppKit, Windows, or
 Wayland/X11 behavior.

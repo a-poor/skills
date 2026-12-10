@@ -4,7 +4,7 @@
 
 ### Interactive tabs and application-owned dragging
 
-On Zed revision `a19e19440d4102668830a9da579c3ee71d2fbf1a`, the macOS backend's
+In GPUI 0.3.0, the macOS backend's
 `on_hit_test_window_control` ignores its callback. Tagging a bar with
 `WindowControlArea::Drag` and stopping GPUI event propagation therefore does not
 prevent AppKit from moving the window when a user drags a tab.
@@ -65,14 +65,12 @@ AppKit's native titlebar dragging. Once it is true, the app must supply the drag
 handler. Do not substitute `is_movable: false`: titlebar ownership is independent
 of window movability and preserves Window-menu tiling.
 
-Sources at the checked revision:
-[WindowOptions](https://github.com/zed-industries/zed/blob/a19e19440d4102668830a9da579c3ee71d2fbf1a/crates/gpui/src/platform.rs#L2653-L2664),
-[macOS hit-test callback](https://github.com/zed-industries/zed/blob/a19e19440d4102668830a9da579c3ee71d2fbf1a/crates/gpui_macos/src/window.rs#L2083-L2084),
-[AppKit drag ownership](https://github.com/zed-industries/zed/blob/a19e19440d4102668830a9da579c3ee71d2fbf1a/crates/gpui_macos/src/window.rs#L3661-L3679).
-Check these APIs against the consumer project's pin.
+[WindowOptions](https://github.com/zed-industries/gpui/blob/v0.3.0/crates/gpui/src/platform.rs#L2853-L2863) ·
+[macOS hit-test callback](https://github.com/zed-industries/gpui/blob/v0.3.0/crates/gpui_platform_macos/src/window.rs#L2189-L2190) ·
+[AppKit drag ownership](https://github.com/zed-industries/gpui/blob/v0.3.0/crates/gpui_platform_macos/src/window.rs#L4007-L4024)
 
-The options and handler snippets were compile-checked on macOS against GPUI
-revision `4c7244790a075e862eeb4e5ccc12d6c8f5da6f7e`. Native interaction checks
+The options and handler snippets were compile-checked on macOS against the earlier
+Zed revision `4c7244790a075e862eeb4e5ccc12d6c8f5da6f7e`. Native interaction checks
 are separate; compilation does not establish the behavior listed below.
 
 A small native probe at that revision was also exercised through macOS app

@@ -254,8 +254,9 @@ cx.spawn(async move |this, cx| {          // GPUI side: just awaiting a channel
 }).detach();
 ```
 
-The Zed repo's `gpui_tokio` crate packages exactly this (`Tokio::spawn(cx, fut)` returns a GPUI `Task`
-whose drop **aborts** the tokio task — the cancellation propagation you'd get wrong hand-rolling).
+Zed's application workspace has a `gpui_tokio` adapter. If reusing it, check
+that its GPUI dependency resolves to the same source and version as the app.
+With the standalone crates, the channel above works with a plain Tokio runtime.
 Long-lived streams work the same way: a loop in `cx.spawn` awaiting a broadcast/mpsc channel fed by a
 tokio task. Per-message `cx.notify()` is fine — notifies dedupe per entity per frame and GPUI coalesces
 redraws, so no batching layer is needed for streaming updates.

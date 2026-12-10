@@ -2,7 +2,8 @@
 
 **Contents:** [Multi-line extension](#multi-line-extension) · [Coordinate spaces](#coordinate-spaces-buffer-vs-display) · [Soft wrap](#soft-wrap-linewrapper) · [Vertical movement & goal columns](#vertical-movement--goal-columns) · [Word & line movement](#word--line-movement) · [Scrolling](#scrolling) · [Autoscroll](#autoscroll)
 
-Prereq: core-editing.md. Reference implementation: `crates/gpui/examples/view_example/example_editor.rs` in the Zed repo (multi-line from scratch, one file).
+Start with [core editing](core-editing.md). The standalone GPUI repository has a
+[multi-line editor example](https://github.com/zed-industries/gpui/blob/v0.3.0/crates/gpui/examples/view_example/example_editor.rs).
 
 ## Multi-line extension
 

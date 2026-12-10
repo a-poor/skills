@@ -2,7 +2,7 @@
 
 A central place for me to store some reusable skills.
 
-- [gpui](./skills/gpui/SKILL.md): Skill for working with Rust and [GPUI](https://gpui.rs/)
+- [gpui](./skills/gpui/SKILL.md) — Build Rust apps with [GPUI](https://github.com/zed-industries/gpui)
 - [gpui-editor](./skills/gpui-editor/SKILL.md): Skill for adding editor components to a [GPUI](https://gpui.rs/) app
 - [gpui-style](./skills/gpui-style/SKILL.md): Skill for styling [GPUI](https://gpui.rs/) apps
 - [automerge-rust](./skills/automerge-rust/SKILL.md): Skill for working with [Automerge](https://github.com/automerge/automerge) in Rust
@@ -17,5 +17,5 @@ A central place for me to store some reusable skills.
 Run `ruby tools/check-skills.rb` for skill frontmatter, balanced fences, and local
 file links, then `git diff --check` for whitespace. Link fragments and API
 correctness require separate review. The [GPUI recipe harness](validation/gpui/README.md)
-compiles and runs selected examples directly from the Markdown against a stated
-Zed revision.
+compiles and runs selected examples directly from the Markdown against the
+published GPUI release or its matching source checkout.

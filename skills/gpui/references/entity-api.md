@@ -19,7 +19,7 @@ A strong reference to state of type `T`.
 **Important Notes:**
 - Trying to update an entity while it's already being updated will panic
 - Within closures, use the inner `cx` provided to avoid multiple borrow issues
-- At revision `4c7244790a075e862eeb4e5ccc12d6c8f5da6f7e`, strong-entity
+- In GPUI 0.3.0, strong-entity
   `read_with` and `update` return the closure result directly, including with
   `AsyncApp`. Do not add `.ok()` or `?` just because the context is async.
 
