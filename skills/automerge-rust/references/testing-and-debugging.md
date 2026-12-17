@@ -118,6 +118,52 @@ For each typed persisted model, cover:
    regression test that the same dirty counter is never reconciled twice.
 8. Save/load around typed operations.
 
+For Automerge 0.12 and autosurgeon 0.14, this test demonstrates the stale
+write on a disposable fork and verifies the safe path on the merged document.
+
+```rust
+#[test]
+fn replay_increment_after_merge() -> Result<(), Box<dyn std::error::Error>> {
+    use automerge::AutoCommit;
+    use autosurgeon::{Counter, Hydrate, Reconcile, hydrate, reconcile};
+
+    #[derive(Reconcile, Hydrate)]
+    struct Entry {
+        status: String,
+        n: Counter,
+    }
+
+    let mut doc = AutoCommit::new();
+    reconcile(&mut doc, Entry { status: "draft".into(), n: Counter::default() })?;
+    let mut peer = doc.fork();
+    let mut stale: Entry = hydrate(&doc)?;
+    stale.n.increment(1);
+
+    let mut remote: Entry = hydrate(&peer)?;
+    remote.status = "posted".into();
+    remote.n.increment(5);
+    reconcile(&mut peer, remote)?;
+    doc.merge(&mut peer)?;
+
+    // Reproducing the bug on a throwaway branch.
+    let mut scratch = doc.fork();
+    reconcile(&mut scratch, &stale)?;
+    let overwritten: Entry = hydrate(&scratch)?;
+    assert_eq!((overwritten.status.as_str(), overwritten.n.value()), ("draft", 6));
+    reconcile(&mut scratch, &stale)?;
+    let twice: Entry = hydrate(&scratch)?;
+    assert_eq!(twice.n.value(), 7);
+
+    // Replay the local intent once against the merged state.
+    let mut fresh: Entry = hydrate(&doc)?;
+    fresh.n.increment(1);
+    reconcile(&mut doc, fresh)?;
+    let saved: Entry = hydrate(&doc)?;
+    assert_eq!((saved.status.as_str(), saved.n.value()), ("posted", 6));
+    Ok(())
+}
+```
+
 ## 5. Persistence and sync tests
 
 Persistence:
@@ -159,7 +205,7 @@ across documents (rejected with `PatchLogMismatch`).
 | A peer's value "vanished" after merge | `get`/hydrate picked the deterministic winner. Inspect `get_all`; add explicit domain resolution. |
 | Someone's edits reverted after a local write | Reconciled a struct hydrated before the merge (stale diff). Rehydrate after every merge/sync receive. |
 | Text splices land at wrong positions / panic on non-ASCII | `TextEncoding` mismatch. For `autosurgeon::Text` the doc must be `Utf8CodeUnit` (on create AND load); for JS interop, `Utf16CodeUnit`. Compare `doc.text_encoding()` on all paths. |
-| `ReconcileError::StaleHeads` | Doc changed between hydrate and reconcile of a `Text`/`Counter`. Rehydrate and replay the edit; don't bypass the check. |
+| `ReconcileError::StaleHeads` | The document changed since `Text` hydration. Rehydrate and replay the edit. `Counter` has no heads check. |
 | Counter drifted upward unexpectedly | Same dirty hydrated `Counter` reconciled more than once (pending delta re-applied). Reconcile once, rehydrate. |
 | `DuplicateActorId` / `DuplicateSeqNumber` | Two replicas share an actor id (probably `clone()` instead of `fork()`). One actor per sequential writer. |
 | Compile errors about two different `ObjId`/`Automerge` types | Two `automerge` versions in the graph. `cargo tree -d`, `cargo tree -i automerge`; align with autosurgeon's range. |

@@ -2,8 +2,7 @@
 
 Covers the `automerge::sync` protocol, storage patterns, the `samod` repo layer,
 and the crate landscape. The two-peer sync loop below was exercised on Automerge
-0.12.0. The samod examples were checked against samod 0.13.0 and Automerge
-0.11.0. For Automerge 0.12, samod 0.16 declares a compatible dependency.
+0.12.0. The in-memory repo example uses samod 0.16.0 and Automerge 0.12.0.
 See the [current dependency set](../SKILL.md#setup).
 
 ## Contents
@@ -37,11 +36,10 @@ What an agent must internalize to design document schemas:
   deletes: it's gone.
 - **Text**: merged character-by-character with the same element-ID logic.
 - **Counter**: merges by summing all actors' increments.
-- **The object-identity footgun**: `put_object` creates a NEW object. Replacing a
-  subtree (delete + re-add) while a peer mutates inside the old subtree resolves
-  the conflict at the parent slot — one object wins wholesale, the other subtree's
-  edits are invisible (still in history, not in the winning view). Mutate the
-  smallest thing possible.
+- **Object identity**. Replacing a map hides concurrent edits inside the old
+  map. Those edits do not write the parent key. Two concurrent replacements
+  do write that key, so `get_all` there exposes both candidates. Update the
+  existing map in place to keep independent field edits visible.
 
 ## 2. The sync protocol
 
@@ -175,56 +173,78 @@ websocket sync, **interoperable with JS automerge-repo both over the network and
 on disk** (verified by in-repo JS interop tests — Rust clients against a JS sync
 server and vice versa).
 
-Status: pre-1.0, README says "very much a work in progress... don't use this
-anywhere serious yet"; the author's stated objective is to replace
-automerge-repo-rs with it. It is the actively developed path. Note docs.rs builds
-of recent versions are broken — read the repo's source/README, not docs.rs.
+Use samod 0.16 with Automerge 0.12. Pin the versions in the consumer because
+the API changes across minor releases. The older samod 0.13 / Automerge 0.11
+pair used `with_announce_policy` with a boolean decision.
 
-Cargo: `samod = { version = "0.13", features = ["tokio", "tungstenite"] }` —
-features: `tokio`, `axum` (ws server), `tungstenite` (ws client), `gio`,
-`threadpool`. samod 0.13 pairs with automerge 0.11. Workspace also contains
-`samod-core` (sans-IO state machine, FFI-oriented).
+```toml
+[dependencies]
+automerge = "0.12"
+samod = { version = "0.16", features = ["tokio", "tungstenite"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+futures = "0.3"  # for the per-peer policy below
+```
 
 ### Core API shapes
 
+Start with an in-memory repo that denies sharing. To persist documents, add
+`.with_storage(samod::storage::TokioFilesystemStorage::new("/data/dir"))`
+before `.load()`.
+
 ```rust
-// Repo construction (builder pattern)
-let repo = samod::Repo::build_tokio()               // or Repo::builder(runtime_handle)
-    .with_storage(samod::storage::TokioFilesystemStorage::new("/data/dir"))
-    .with_announce_policy(|_doc_id, _peer_id| true) // AnnouncePolicy, closure ok
-    .load().await;
-// also: build_gio(), build_localpool(); RepoBuilder::load_local() for !Send runtimes
-
-// Documents
-let handle: DocHandle = repo.create(automerge::Automerge::new()).await?;  // Result<_, Stopped>
-let found: Option<DocHandle> = repo.find(doc_id).await?;                  // storage, then peers
-handle.document_id(); handle.url();           // AutomergeUrl "automerge:<bs58check>"
-let r = handle.with_document(|doc: &mut automerge::Automerge| doc.transact(|tx| { /*...*/ Ok::<_, automerge::AutomergeError>(()) }));
-handle.with_document_async(|doc| { /*...*/ }).await;  // doesn't block the task
-let mut changes = handle.changes();           // Stream<Item = DocumentChanged>, 'static
-handle.ephemera();                            // Stream<Item = Vec<u8>> (ephemeral msgs)
-handle.broadcast(bytes);                      // send ephemeral message to peers
-
-// Networking: dialers (outbound, auto-reconnect w/ backoff) and acceptors (inbound)
-let dialer = repo.dial_websocket(url, BackoffConfig::default())?;  // `tungstenite`
-dialer.established().await?;                  // wait for first connection+handshake
-let acceptor = repo.make_acceptor(url)?;
-acceptor.accept_axum(ws_socket)?;             // `axum` — plug into an axum ws route
-acceptor.accept_tungstenite(ws)?;
-repo.when_connected(peer_id); repo.connected_peers(); repo.peer_id(); repo.stop().await;
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    use samod::{Repo, ShareConfig};
+    let repo = Repo::build_tokio()
+        .with_share_policy(ShareConfig::none())
+        .load().await;
+    let handle = repo.create(automerge::Automerge::new()).await?;
+    let id = handle.document_id().clone();
+    assert!(repo.find(id).await?.is_some());
+    let heads = handle.with_document(|doc| doc.get_heads());
+    assert_eq!(heads, handle.with_document_async(|doc| doc.get_heads()).await?);
+    repo.stop().await;
+    Ok(())
+}
 ```
 
-- `Repo::find` checks storage first, then requests from connected peers (subject to
-  the announce policy), and waits for in-progress dialers before returning
-  `Ok(None)` — no need to sequence dial-then-find manually.
-- **The default announce policy announces every managed document to every
-  connected peer** and searches all peers. For anything with per-document access
-  control, pass `with_announce_policy(...)` — and remember authorization and
-  authentication still live outside samod.
-- All changes made via `with_document` are automatically persisted to storage and
-  synced to peers; incoming remote changes surface via `changes()`.
-- `with_document` holds a mutex — wrap long operations in `spawn_blocking` or use
-  `with_document_async`.
+The default policy grants read-write access and announces documents. For a
+per-document policy, return a stream of `ShareConfig` decisions for each
+document and peer. This example grants one reader access to one document.
+Pass in a peer ID authenticated by the transport (see
+`Transport::with_expected_peer_id`). The policy applies to the connection
+delivering a change, which can relay another author's work.
+
+```rust
+pub async fn reader_repo(id: samod::DocumentId, reader: samod::PeerId) -> samod::Repo {
+    use samod::{Repo, ShareConfig};
+    Repo::build_tokio()
+        .with_share_policy(move |doc_id, peer_id| {
+            let grant = if doc_id == id && peer_id == reader {
+                ShareConfig::read_only().with_announce(false)
+            } else {
+                ShareConfig::none()
+            };
+            futures::stream::iter([grant])
+        })
+        .load().await
+}
+```
+
+- A stream's last decision stays in force when it ends. Use a live stream for
+  changing grants. Read-only peers receive changes and can exchange ephemeral
+  messages in both directions. Their incoming document edits are ignored.
+- `with_announce(false)` suppresses proactive announcements and requests.
+  An allowed peer can still initiate sync. Use `none()` to deny access.
+- `repo.find(id)` can request missing documents from eligible peers.
+  `handle.with_document` holds a mutex. Keep edits short, use
+  `with_document_async(...).await?` for asynchronous access, and subscribe
+  to `handle.changes()` for remote changes. `handle.url()` gives the document
+  URL. Use `handle.broadcast(bytes)` and `handle.ephemera()` for transient data.
+- With `tungstenite`, use `repo.dial_websocket(url, samod::BackoffConfig::default())?`
+  for outbound connections and `repo.make_acceptor(url)?.accept_tungstenite(ws)?`
+  for inbound connections. With the `axum` feature, use
+  `acceptor.accept_axum(ws, Some(authenticated_peer_id))?`.
 
 ### Storage trait
 
@@ -248,7 +268,7 @@ JS-compatible filesystem layout.
 ### samod vs raw `automerge::sync`
 
 Use **samod** when the app needs: automerge-repo semantics (doc URLs,
-find/create, announce policies), websocket sync with JS automerge-repo peers or
+find/create, share policies), websocket sync with JS automerge-repo peers or
 sync-server infrastructure, automatic persistence, auto-reconnect, or ephemeral
 messages. Use **raw automerge + sync module** when you have your own
 transport/storage, a two-peer or client-server design you fully control, no JS
@@ -291,14 +311,14 @@ use its incompatible formats.
 
 ## 7. Crate landscape table
 
-| Crate | Version (2026-08) | Role | Maintenance | Use when |
+| Crate | Example version | Role | Maintenance | Use when |
 |---|---|---|---|---|
-| `automerge` | 0.11 | Core CRDT: doc model, transactions, save/load, sync, patches | Active (automerge org) | Always — the foundation |
-| `autosurgeon` | 0.13 | Derive Reconcile/Hydrate: typed structs ↔ documents | Active (lockstep with automerge) | Typed app state; default over raw put/get |
-| `samod` | 0.13 | automerge-repo in Rust: Repo/DocHandle, storage, ws sync, JS-interoperable | Active, experimental/pre-1.0 | Multi-peer sync, JS interop, sync servers, auto persistence |
-| `samod-core` | 0.13 | Sans-IO repo state machine (FFI-oriented) | Active, experimental | Custom runtimes / FFI wrappers |
+| `automerge` | 0.12 | Core CRDT: doc model, transactions, save/load, sync, patches | Active (automerge org) | Always — the foundation |
+| `autosurgeon` | 0.14 | Derive Reconcile/Hydrate: typed structs ↔ documents | Active (lockstep with automerge) | Typed app state; default over raw put/get |
+| `samod` | 0.16 | automerge-repo in Rust: Repo/DocHandle, storage, ws sync, JS-interoperable | Active, experimental/pre-1.0 | Multi-peer sync, JS interop, sync servers, auto persistence |
+| `samod-core` | 0.16 | Sans-IO repo state machine (FFI-oriented) | Active, experimental | Custom runtimes / FFI wrappers |
 | `automerge_repo` (automerge-repo-rs) | 0.3 | Older repo layer; NOT JS-compatible | Superseded by samod | Only maintaining existing deployments |
-| `automerge-test` | 0.11 | Test asserts: `assert_doc!`, `map!`, `list!` | Active | Testing doc shapes incl. conflicts |
+| `automerge-test` | 0.12 | Test asserts: `assert_doc!`, `map!`, `list!` | Active | Testing doc shapes incl. conflicts |
 | `hexane` | 1.0.0-alpha | Columnar storage engine under automerge ≥0.11 | Active | Indirect dependency |
 | `automerge-c` | 0.2 (in-tree) | C API for FFI/bindings | Active | Binding to C/Swift/etc. |
 | `automerge-persistent` (+-fs/-sled) | 0.4 (2023) | Old persistence wrapper | Unmaintained | Never (warn against) |

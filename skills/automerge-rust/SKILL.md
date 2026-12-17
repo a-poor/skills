@@ -153,11 +153,11 @@ Those semantics make the following rules non-negotiable. Violating them compiles
 fine and works in single-user testing, then loses data on merge:
 
 1. **Mutate the smallest thing possible; never rebuild a subtree to "update" it.**
-   `put_object` creates a NEW object with a new identity. If peer A replaces
-   `root.config` with a fresh map while peer B edits a key inside the old one, the
-   two *objects* conflict wholesale — one wins and the other's edits vanish from
-   view. Update keys inside the existing object instead. (This is exactly why
-   autosurgeon reconciles diffs in place.)
+   `put_object` creates a fresh identity. If A replaces `root.config` while B
+   edits a field in the old map, only A wrote the parent key. The nested edit
+   remains in history but is invisible through `root.config`. If both replace
+   the map concurrently, `get_all(ROOT, "config")` returns both candidates.
+   Mutate fields on the shared object to preserve independent edits.
 2. **Counters, not read-modify-write.** `put(obj, "n", old + 1)` is a register
    write — concurrent "increments" conflict and all but one are lost. Use
    `ScalarValue::counter(0)` + `doc.increment(obj, "n", 1)`, or
@@ -186,12 +186,11 @@ fine and works in single-user testing, then loses data on merge:
    the skeleton once, `save()`, and have every device `load()`/`fork()` those bytes
    (or sync from an initialized peer) so all edits share one ancestor object.
 7. **Re-hydrate after every merge or received sync message** (autosurgeon).
-   `reconcile` diffs your value against the *current* doc; reconciling a struct
-   hydrated before a merge silently reverts other peers' scalar changes. Only
-   `autosurgeon::Text`/`Counter` guard against this (they error with `StaleHeads`).
-   A mutated hydrated `Counter`/`Text` is also **single-use**: reconciling the same
-   dirty value twice re-applies its pending increments/splices — reconcile once,
-   then rehydrate.
+   A stale struct can silently revert another peer's scalar edits. Rehydrated
+   `Text` checks for `StaleHeads` when reconciled. `Counter` tracks pending
+   increments without checking heads, and reconciling it twice can apply the
+   delta twice. Replay the intended edit once on freshly hydrated state, then
+   hydrate again. See the [two-peer test](references/testing-and-debugging.md#4-autosurgeon-specific-tests).
 8. **Batch related edits into one transaction/commit.** Each commit creates a
    Change with overhead; a transaction is also the unit of atomicity and gets the
    commit message. For bulk imports use `batch_create_object`/
@@ -280,19 +279,19 @@ Full changelog maps are at the end of each reference file.
 
 ## Reference files — read before writing non-trivial code
 
-- **`references/core-api.md`** — the full `automerge` crate surface: reading and
+- **[`references/core-api.md`](references/core-api.md)** — the full `automerge` crate surface: reading and
   conflicts, all mutation methods, text/cursors, save/load options, history
   and time travel (`*_at` variants, `diff`, `isolate`), explicit transactions,
   patches/`PatchLog`, `hydrate`/serde interop, feature flags, 14 detailed pitfalls.
   Read when working with the raw API, patches, history, or plain text.
-- **`references/rich-text.md`** — the rich-text layer (raw automerge only;
+- **[`references/rich-text.md`](references/rich-text.md)** — the rich-text layer (raw automerge only;
   autosurgeon has no support for it): marks and `ExpandMark` semantics, unmark
   tombstones, rendering styled runs from `spans()`, block markers and the
   paragraph/heading schema conventions, `update_spans` bulk diffing, rich-text
   patches, merge semantics for concurrent marks, and the sharp edges (including a
   block-marker width bug under `Utf8CodeUnit`). Read before ANY marks, blocks,
   spans, or collaborative-editor formatting work.
-- **`references/editor-integration.md`** — how to wire an actual editor (GUI,
+- **[`references/editor-integration.md`](references/editor-integration.md)** — how to wire an actual editor (GUI,
   TUI, or headless collab server) to an automerge Text object, distilled from the
   official automerge-prosemirror binding with every piece mapped to its Rust API:
   the two unidirectional loops, position mapping between tree editors and flat
@@ -301,17 +300,17 @@ Full changelog maps are at the end of each reference file.
   snapshot, selection via cursors, editor-local undo, echo suppression, schema
   adaptation with lossless unknown-content round-tripping. Read before building
   any editor binding or collaboration server on top of automerge.
-- **`references/autosurgeon.md`** — traits and exact derive attribute forms
+- **[`references/autosurgeon.md`](references/autosurgeon.md)** — traits and exact derive attribute forms
   (`#[key]`, `reconcile=`, `reconcile_with=`, `with=`, `hydrate=`, `missing=`,
   `rename=`), enum representations, list-merge key mechanics, `Text`/`Counter`/
   `MaybeMissing`/maps/bytes/uuid, manual impl templates, schema evolution. Read
   whenever deriving or hand-implementing `Reconcile`/`Hydrate`.
-- **`references/sync-and-persistence.md`** — the sync protocol (full two-peer loop,
+- **[`references/sync-and-persistence.md`](references/sync-and-persistence.md)** — the sync protocol (full two-peer loop,
   state persistence rules, durability coupling), storage chunk pattern and
   JS-compatible file layout, samod (`Repo`/`DocHandle`/`Storage`/websockets) with
   API shapes, ecosystem landscape table, debugging with automerge-cli. Read when
   building sync, storage, or multi-peer infrastructure.
-- **`references/testing-and-debugging.md`** — minimum test matrix, convergence and
+- **[`references/testing-and-debugging.md`](references/testing-and-debugging.md)** — minimum test matrix, convergence and
   conflict test patterns, autosurgeon-specific test checklist, persistence/sync
   failure-mode tests, and a symptom → likely-cause diagnosis table. Read when
   writing tests or chasing a merge/sync bug.

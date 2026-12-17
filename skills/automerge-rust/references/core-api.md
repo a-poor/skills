@@ -636,7 +636,8 @@ let serialized = serde_json::to_string(&automerge::AutoSerde::from(&doc)).unwrap
 (Conflicts silently resolve to the winner; counters serialize as ints.) There is no
 built-in Deserialize — for typed struct mapping use `autosurgeon`.
 
-**`automerge-test` crate** (dev-dependency `automerge-test = "0.11"`):
+Use the **`automerge-test` crate** matching the consumer’s Automerge version.
+For Automerge 0.12, set `automerge-test = "0.12"` in `[dev-dependencies]`.
 
 ```rust
 use automerge_test::{assert_doc, assert_obj, map, list, new_doc, sorted_actors, mk_counter};

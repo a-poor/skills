@@ -66,8 +66,8 @@ works.
 
 **Where the serde analogy breaks:**
 
-- `reconcile` is stateful/diff-based: it reads the doc while writing. Writing the
-  same value twice is a no-op; a changed value emits only the delta.
+- `reconcile` is stateful/diff-based: it reads the doc while writing. Writing an
+  unchanged scalar is a no-op. Replaying a pending counter delta increments again.
 - No `Deserializer`-style visitor; `Hydrate` has *no required methods* — you
   override the `hydrate_*` method for the automerge type you expect
   (`hydrate_string`, `hydrate_map`, `hydrate_seq`, `hydrate_uint`, ...). Anything
@@ -76,9 +76,9 @@ works.
   `hydrate_key()`) that serde has no analog for — it drives list/map merge identity
   (see §4).
 - Incremental updates are not handled: after merging remote changes you must
-  re-`hydrate` your structs from the doc. Special types (`Text`, `Counter`)
-  additionally record the heads they were hydrated at and error with `StaleHeads`
-  if the doc moved.
+  re-`hydrate` your structs from the doc. A rehydrated `Text` checks the heads when
+  reconciled. `Counter` tracks a delta without a heads check. Neither protects
+  the whole struct from stale writes.
 - Top level of a document must be a map: `reconcile(&mut doc, 5)` or a `Vec` at
   root fails with `ReconcileError::TopLevelNotMap`.
 
@@ -447,10 +447,10 @@ conflicting values remain in the doc (visible via `get_all` / `assert_doc!`).
 
 ## 8. Pitfalls checklist
 
-1. **Reconcile is a diff, not an overwrite.** Reconciling an unchanged value
-   produces no ops. Reconciling stale data (hydrated before remote changes were
-   merged) silently "reverts" others' changes for scalar fields — hydrate fresh
-   after every merge. Only `Text`/`Counter` guard against this via `StaleHeads`.
+1. **Reconcile compares against the current document.** A stale struct can
+   silently revert a peer's scalar changes even when the counter increment
+   succeeds. Hydrate after every merge and replay the local intent once.
+   See the [stale-counter test](testing-and-debugging.md#4-autosurgeon-specific-tests).
 2. **`Text` fresh vs rehydrated:** assigning `field = Text::with_value("new")` to a
    hydrated struct replaces the whole text object (new ObjId, loses merge affinity
    with concurrent edits); hydrate + `splice`/`update` to get character-level
@@ -486,18 +486,18 @@ conflicting values remain in the doc (visible via `get_all` / `assert_doc!`).
 
 ```toml
 [dependencies]
-automerge = "0.11"        # autosurgeon 0.13 is built against automerge 0.11
-autosurgeon = "0.13"
+automerge = "0.12"
+autosurgeon = "0.14"
 # with uuid support:
-# autosurgeon = { version = "0.13", features = ["uuid"] }
+# autosurgeon = { version = "0.14", features = ["uuid"] }
 # uuid = "1"
 
 [dev-dependencies]
-automerge-test = "0.11"   # assert_doc!, map!, list! macros
+automerge-test = "0.12"   # assert_doc!, map!, list! macros
 ```
 
-Only feature flag: `uuid`. Version pairing history: autosurgeon 0.13↔automerge
-0.11, 0.12↔0.10, 0.11↔0.8, 0.9↔0.7, 0.8.6↔0.6, 0.8.0↔0.5.
+Only feature flag: `uuid`. Version pairing history: autosurgeon 0.14↔automerge
+0.12, 0.13↔0.11, 0.12↔0.10, 0.11↔0.8, 0.9↔0.7, 0.8.6↔0.6, 0.8.0↔0.5.
 
 ## 10. API drift vs old tutorials
 
