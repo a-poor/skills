@@ -1,5 +1,7 @@
 # skills
 
+[![skills.sh](https://skills.sh/b/a-poor/skills)](https://skills.sh/a-poor/skills)
+
 A central place for me to store some reusable skills.
 
 - [gpui](./skills/gpui/SKILL.md) — Build Rust apps with [GPUI](https://github.com/zed-industries/gpui)
