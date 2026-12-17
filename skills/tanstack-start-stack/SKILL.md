@@ -13,6 +13,18 @@ For route data, use Router for shareable state, Query for server-data caching, a
 
 For searchable, sortable, paginated results, follow the [end-to-end projects table example](references/url-driven-table.md). It connects a Drizzle-backed Start server function to Query, a file route, and a rendered shadcn table with URL-driven controls.
 
+## Keep Cloudflare setup local by default
+
+Prepare binding declarations and migration files in the project. Use local
+fixtures for development and check where each binding points before writing
+data. A local dev server can still use [remote bindings](https://developers.cloudflare.com/d1/best-practices/local-development/).
+
+Provision remote resources, deploy a Worker, or apply remote migrations only
+when the user has authorized the operation for that environment. Check pending
+[Durable Object migrations](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/)
+before deploying. If authorization is unclear, describe the target and pending
+changes and ask before making them.
+
 ## Mount one TanStack Devtools host
 
 Install `@tanstack/devtools-vite` as a dev dependency, import `{ devtools }` from it, and place `devtools()` first in the Vite plugins array. Its default `removeDevtoolsOnBuild: true` strips the Devtools host from production builds. [Vite plugin](https://tanstack.com/devtools/latest/docs/vite-plugin)
@@ -69,6 +81,6 @@ Have the coding agent open the relevant story, exercise the interaction being ch
 ## Choose the AI runtime by feature
 
 - For a model call scoped to a request, such as summarizing a filtered projects list, use TanStack AI in a Start server function. For streaming chat, use a Start server route that returns a TanStack AI stream and consume it with the matching TanStack AI client connection. The Cloudflare adapter can access Workers AI through the server-side AI binding. [TanStack AI Cloudflare adapter](https://tanstack.com/ai/latest/docs/adapters/cloudflare)
-- Prefer a Cloudflare Agent when a named user, room, or task needs durable state, scheduled work, or live connections across requests. Each Agent instance is backed by a Durable Object. Choose the instance name to match the unit of coordination and authorize access to that instance. In a shared Worker, export the Agent class, configure its Durable Object binding and SQLite migration, dispatch agent requests with `routeAgentRequest`, and pass other requests to Start. [Cloudflare Agents](https://developers.cloudflare.com/agents/)
+- Prefer a Cloudflare Agent when a named user, room, or task needs durable state, scheduled work, or live connections across requests. Each Agent instance is backed by a Durable Object. Choose the instance name to match the unit of coordination and authorize access to that instance. In a shared Worker, export the Agent class, declare its Durable Object binding and SQLite migration in the project configuration, dispatch agent requests with `routeAgentRequest`, and pass other requests to Start. [Cloudflare Agents](https://developers.cloudflare.com/agents/)
 - For durable chat with persisted history and reconnectable streams, use Cloudflare's documented pair, `AIChatAgent` and `useAgentChat`. That chat stack uses the Vercel AI SDK. Keep one owner for the conversation history and one matching client/server stream protocol. [Cloudflare chat agents](https://developers.cloudflare.com/agents/agent-class/communication-channels/chat/chat-agents/)
 - Combine the two when their roles are distinct. For example, a project Agent can schedule a summary, call TanStack AI on the server, and persist the finished text in its state for connected clients. This composition only passes a result between libraries. Cloudflare also provides `@cloudflare/codemode/tanstack-ai` specifically for exposing Code Mode tools to TanStack AI. [Cloudflare Code Mode integration](https://developers.cloudflare.com/changelog/product-group/ai/4/)

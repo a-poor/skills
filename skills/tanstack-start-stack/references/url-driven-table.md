@@ -2,7 +2,7 @@
 
 The `/projects` page lists public projects from D1. A status filter, sortable headers, and page controls update the URL. Router preloads the matching Query entry, the server function reads the requested slice, and Table renders it.
 
-Assume a Start app with the [Query client in router context](router-and-query.md), the shadcn Table component at `@/components/ui/table`, `@tanstack/react-table` 9.3.1, and a migrated D1 binding named `DB`. The files below use the stable Start validator API and a Query client with the `query` method.
+Assume a Start app with the [Query client in router context](router-and-query.md), the shadcn Table component at `@/components/ui/table`, `@tanstack/react-table` 9.3.1, and a local D1 database bound as `DB`. The files below use the stable Start validator API and a Query client with the `query` method.
 
 ## Define the database and search schemas
 
@@ -38,7 +38,9 @@ export type ListInput = z.output<typeof listInput>
 
 ## Read the page
 
-Define a callable server function in a shared module. Put the D1 binding and Drizzle implementation in a server-only module. Configure a D1 binding named DB and generate Workers types for that binding. In this example the projects schema has id, name, status, and updatedAt columns and the list is public. For private lists, enforce scope in both SQL queries and partition or clear the client cache when identity changes.
+Generate Workers types for the project's `DB` binding. Verify that it uses local storage and apply the projects schema to the local database. Follow the [Cloudflare setup guidance](../SKILL.md#keep-cloudflare-setup-local-by-default) before making any remote changes.
+
+Define the callable server function in a shared module. Keep D1 access and Drizzle in a server-only module. The example lists public projects. For private lists, enforce scope in both SQL queries and partition or clear the client cache when identity changes.
 
 ```ts
 // src/projects/projects.functions.ts
@@ -239,4 +241,4 @@ function RouteComponent() {
 
 Keep the full count for display and cap the navigable page count at the schema limit. With 1,000,001 matches and a page size of 10, verify that Next advances from 99,999 to 100,000 and is disabled there. If every row must be reachable, use cursor pagination or revisit the limit.
 
-To exercise the round trip, seed at least 11 open projects and visit `/projects?status=open&size=10&page=2`. The rows should start at the eleventh match and the count should cover all open projects. Sort by name and confirm the URL returns to page 1. Use Back and refresh to recover the original ordering and page. [Router search params](https://tanstack.com/router/latest/docs/framework/react/guide/search-params) · [Table pagination](https://tanstack.com/table/v9/docs/framework/react/guide/pagination) · [Table sorting](https://tanstack.com/table/v9/docs/framework/react/guide/sorting)
+To exercise the round trip, seed the local database with at least 11 open projects and visit `/projects?status=open&size=10&page=2`. The rows should start at the eleventh match and the count should cover all open projects. Sort by name and confirm the URL returns to page 1. Use Back and refresh to recover the original ordering and page. [Router search params](https://tanstack.com/router/latest/docs/framework/react/guide/search-params) · [Table pagination](https://tanstack.com/table/v9/docs/framework/react/guide/pagination) · [Table sorting](https://tanstack.com/table/v9/docs/framework/react/guide/sorting)
