@@ -61,6 +61,7 @@ Have the coding agent open the relevant story, exercise the interaction being ch
 
 ## Add libraries when the feature needs them
 
+- Use Better Auth when the app needs authentication. [Better Auth’s TanStack Start integration guide](https://better-auth.com/docs/integrations/tanstack)
 - Use TanStack Table for column definitions, sorting controls, and pagination. A plain shadcn table suffices for static rows.
 - Use TanStack Form for editable records with field validation or multi-step input. Bind shadcn controls to field values, change and blur handlers. Submit through a POST server function and invalidate affected Query keys after success. Keep unsubmitted drafts local. [TanStack Form](https://tanstack.com/form/latest/docs/framework/react/overview)
 - Consider TanStack DB for reactive collections, client-side joins, or optimistic edits across views. A Query-backed collection can reuse a Query client and server function. Keep persistence in D1 and choose one cache update path per write. [TanStack DB collections](https://tanstack.com/db/latest/docs/collections/query-collection)
