@@ -2,7 +2,7 @@
 
 The `/projects` page lists public projects from D1. A status filter, sortable headers, and page controls update the URL. Router preloads the matching Query entry, the server function reads the requested slice, and Table renders it.
 
-Assume a Start app with the [Query client in router context](router-and-query.md), the shadcn Table component at `@/components/ui/table`, TanStack Table v8, and a migrated D1 binding named `DB`. The files below use the stable Start validator API and a Query client with the `query` method.
+Assume a Start app with the [Query client in router context](router-and-query.md), the shadcn Table component at `@/components/ui/table`, `@tanstack/react-table` 9.3.1, and a migrated D1 binding named `DB`. The files below use the stable Start validator API and a Query client with the `query` method.
 
 ## Define the database and search schemas
 
@@ -25,11 +25,12 @@ Use one search schema for the URL and server-function input. This example uses Z
 // src/projects/input.ts
 import { z } from 'zod'
 
+export const MAX_PAGE = 100_000
 export const listInput = z.object({
   status: z.enum(['all', 'open', 'closed']).default('all'),
   sort: z.enum(['name', 'updated']).default('updated'),
   desc: z.boolean().default(true),
-  page: z.number().int().min(1).max(100000).default(1),
+  page: z.number().int().min(1).max(MAX_PAGE).default(1),
   size: z.union([z.literal(10), z.literal(25), z.literal(50)]).default(25),
 })
 export type ListInput = z.output<typeof listInput>
@@ -78,21 +79,30 @@ Use the validator spelling supported by the installed Start version. Stable Star
 
 ## Connect the route
 
+Register sorting and pagination once with `tableFeatures`. The status filter
+lives in the route. D1 already filters, sorts, and slices the results, so
+Table only needs its built-in core row model. For an existing v8 app, check
+the [React migration guide](https://tanstack.com/table/v9/docs/framework/react/guide/migrating)
+before adopting this recipe.
+
 ```tsx
 // src/routes/projects.tsx
+import { useMemo } from 'react'
 import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import {
-  type ColumnDef, flexRender, functionalUpdate, getCoreRowModel, useReactTable,
+  type ColumnDef, functionalUpdate, rowPaginationFeature, rowSortingFeature,
+  tableFeatures, useTable,
 } from '@tanstack/react-table'
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
-import { listInput, type ListInput } from '../projects/input'
+import { listInput, MAX_PAGE, type ListInput } from '../projects/input'
 import { listProjects } from '../projects/projects.functions'
 
 type Project = Awaited<ReturnType<typeof listProjects>>['rows'][number]
-const columns: ColumnDef<Project>[] = [
+const features = tableFeatures({ rowSortingFeature, rowPaginationFeature })
+const columns: ColumnDef<typeof features, Project>[] = [
   { accessorKey: 'name', header: 'Name' },
   { accessorKey: 'status', header: 'Status', enableSorting: false },
   { id: 'updated', accessorKey: 'updatedAt', header: 'Updated' },
@@ -117,18 +127,28 @@ export const Route = createFileRoute('/projects')({
 
 Continue in the same route file. The URL owns the table state. Both the loader and the component use the same normalized input, so a refresh or back navigation selects the corresponding cache entry.
 
+Keep the sorting and pagination values stable between URL changes. Table uses a zero-based page index, while the URL starts at page 1. Every column is visible here, so use `row.getAllCells()`. If you add column hiding, register `columnVisibilityFeature` and use `row.getVisibleCells()`.
+
 ```tsx
 function RouteComponent() {
   const input = Route.useLoaderDeps()
   const navigate = Route.useNavigate()
   const { data } = useSuspenseQuery(projectsQuery(input))
-  const sorting = [{ id: input.sort, desc: input.desc }]
-  const pagination = { pageIndex: input.page - 1, pageSize: input.size }
+  const sorting = useMemo(
+    () => [{ id: input.sort, desc: input.desc }],
+    [input.sort, input.desc],
+  )
+  const pagination = useMemo(
+    () => ({ pageIndex: input.page - 1, pageSize: input.size }),
+    [input.page, input.size],
+  )
 
-  const table = useReactTable({
-    columns, data: data.rows, rowCount: data.rowCount,
-    getCoreRowModel: getCoreRowModel(),
-    manualFiltering: true, manualSorting: true, manualPagination: true,
+  const table = useTable({
+    features, columns, data: data.rows,
+    getRowId: row => String(row.id),
+    rowCount: data.rowCount,
+    pageCount: Math.min(MAX_PAGE, Math.ceil(data.rowCount / input.size)),
+    manualSorting: true, manualPagination: true,
     enableMultiSort: false, enableSortingRemoval: false,
     state: { sorting, pagination },
     onSortingChange: (update) => {
@@ -142,6 +162,7 @@ function RouteComponent() {
       const size = next.pageSize
       if (size !== 10 && size !== 25 && size !== 50) return
       const page = size === input.size ? next.pageIndex + 1 : 1
+      if (page < 1 || page > MAX_PAGE) return
       void navigate({ search: prev => ({ ...prev, page, size }) })
     },
   })
@@ -164,11 +185,12 @@ function RouteComponent() {
         <TableHeader>
           {table.getHeaderGroups().map(group => (
             <TableRow key={group.id}>
-              {group.headers.map(({ id, column }) => {
+              {group.headers.map(header => {
+                const { column } = header
                 const sorted = column.getIsSorted()
-                const label = String(column.columnDef.header)
+                const label = <table.FlexRender header={header} />
                 return (
-                  <TableHead key={id} aria-sort={
+                  <TableHead key={header.id} aria-sort={
                     sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined
                   }>
                     {column.getCanSort() ? (
@@ -184,10 +206,10 @@ function RouteComponent() {
         </TableHeader>
         <TableBody>
           {table.getRowModel().rows.map(row => (
-            <TableRow key={row.original.id}>
-              {row.getVisibleCells().map(cell => (
+            <TableRow key={row.id}>
+              {row.getAllCells().map(cell => (
                 <TableCell key={cell.id}>
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  <table.FlexRender cell={cell} />
                 </TableCell>
               ))}
             </TableRow>
@@ -207,9 +229,14 @@ function RouteComponent() {
       <button disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}>
         Next
       </button>
+      {input.page === MAX_PAGE && data.rowCount > MAX_PAGE * input.size && (
+        <p>Page limit reached. Narrow the filter to see fewer matches.</p>
+      )}
     </section>
   )
 }
 ```
 
-To exercise the round trip, seed at least 11 open projects and visit `/projects?status=open&size=10&page=2`. The rows should start at the eleventh match and the count should cover all open projects. Sort by name and confirm the URL returns to page 1. Use Back and refresh to recover the original ordering and page. [Router search params](https://tanstack.com/router/latest/docs/framework/react/guide/search-params) · [Table pagination](https://tanstack.com/table/v8/docs/guide/pagination) · [Table sorting](https://tanstack.com/table/v8/docs/guide/sorting)
+Keep the full count for display and cap the navigable page count at the schema limit. With 1,000,001 matches and a page size of 10, verify that Next advances from 99,999 to 100,000 and is disabled there. If every row must be reachable, use cursor pagination or revisit the limit.
+
+To exercise the round trip, seed at least 11 open projects and visit `/projects?status=open&size=10&page=2`. The rows should start at the eleventh match and the count should cover all open projects. Sort by name and confirm the URL returns to page 1. Use Back and refresh to recover the original ordering and page. [Router search params](https://tanstack.com/router/latest/docs/framework/react/guide/search-params) · [Table pagination](https://tanstack.com/table/v9/docs/framework/react/guide/pagination) · [Table sorting](https://tanstack.com/table/v9/docs/framework/react/guide/sorting)
