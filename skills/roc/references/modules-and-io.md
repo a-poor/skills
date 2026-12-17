@@ -9,13 +9,13 @@
 
 ## Use the platform's entry point
 
-An app's platform supplies its I/O and specifies the entry point in its `requires` clause. Start from the project's header. `cli` in the example below is a local name for **basic-cli 0.28.1**. Another project may call the same dependency `pf`. The optional `roc` entry records the compiler version and produces a warning on mismatch.
+An app's platform supplies its I/O and specifies the entry point in its `requires` clause. Start from the project's header. `cli` in the example below is a local name for **basic-cli 0.29.0**. Another project may call the same dependency `pf`. The optional `roc` entry records the compiler version and produces a warning on mismatch.
 
 Save this as `main.roc` and run `roc main.roc sample.txt` with an existing UTF-8 file. It prints the byte count. A read failure exits with status 1 and the wrong number of arguments exits with status 2.
 
 ```roc
 app [main!] {
-	cli: platform "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst",
+	cli: platform "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst",
 	roc: "0.1.0",
 }
 
@@ -41,7 +41,7 @@ main! = |args| match args {
 }
 ```
 
-Here `args` is a `List(OsStr)` containing just the program arguments. `Path.from_os_str` preserves the OS path, and `.display()` supplies text for messages. The built-in Echo platform supplies `List(Str)`. [basic-cli 0.28.1 source](https://github.com/roc-lang/basic-cli/tree/0.28.1)
+Here `args` is a `List(OsStr)` containing just the program arguments. `Path.from_os_str` preserves the OS path, and `.display()` supplies text for messages. The built-in Echo platform supplies `List(Str)`. [basic-cli 0.29.0 source](https://github.com/roc-lang/basic-cli/tree/0.29.0)
 
 `Stdout.line!` and `Stderr.line!` return a `Try`. The success branch returns that value directly. The error branches use `?` to propagate a failed diagnostic write before returning the intended exit status. For repeated effects, use a `for` loop or an effect-aware helper such as `List.map_try!` for a fallible effectful callback. Keep parsing and transformation in pure functions so top-level `expect`s can exercise them with ordinary values.
 

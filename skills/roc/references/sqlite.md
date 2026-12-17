@@ -4,7 +4,7 @@ Save this as `notes.roc` and run it in a scratch directory. It creates `notes.db
 
 ```roc
 app [main!] {
-	cli: platform "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst",
+	cli: platform "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst",
 	roc: "0.1.0",
 }
 
@@ -45,6 +45,6 @@ roc notes.roc
 - `execute!` expects a `Sqlite.Query`. In a query literal, `${String(title)}` binds a text parameter. Leave SQL quotes off the placeholder. Use `${Integer(id)}` for an integer. For runtime query construction, `Sqlite.Query.new(sql, params)` pairs SQL containing `?` markers with a list of typed values.
 - `query_all!` returns a list, empty when nothing matches. `query_one!` requires exactly one row and returns `NoRows` or `TooManyRows` on a cardinality mismatch. Use `db.rows(query, decoder)` for an effectful stream of row results when the list would be too large.
 - The `.Decoder` suffix combines the column decoders into a record decoder. Column names refer to the SQL result, so alias expressions with `AS`. A missing column yields `SqliteErr(ColumnNotFound(_))`, and an incompatible stored value yields `BadRow(_)`. Use `Decoder.str("title").nullable()` for nullable text.
-- A basic-cli `Db` represents one connection. Use `Sqlite.open_in_memory!()` for an isolated fixture, and keep that handle for the duration of the test. [basic-cli SQLite API](https://github.com/roc-lang/basic-cli/blob/0.28.1/platform/Sqlite.roc)
+- A basic-cli `Db` represents one connection. Use `Sqlite.open_in_memory!()` for an isolated fixture, and keep that handle for the duration of the test. [basic-cli SQLite API](https://github.com/roc-lang/basic-cli/blob/0.29.0/platform/Sqlite.roc)
 
 For a basic-webserver app, open the platform’s SQLite pool once in `init!` and carry it in `Context`. Its transaction and query APIs differ from basic-cli’s. [Server-side SQLite example](https://github.com/roc-lang/basic-webserver/blob/02929fa1bd41494e90960cdff0fa5bc46410e555/examples/sqlite.roc)
