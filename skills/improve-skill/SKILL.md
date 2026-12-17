@@ -131,7 +131,9 @@ independent uses.
 ## 3. Discover and Extract Structurally
 
 Read [history-sources.md](references/history-sources.md) for current Claude Code,
-Codex, and OpenCode locations and record shapes.
+Codex, and OpenCode locations and record shapes. Use the
+[candidate scanner](scripts/history_candidates.py) with one cutoff and the
+full audit lineage to collect IDs and locators before opening selected evidence.
 
 Use a two-pass search:
 

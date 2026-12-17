@@ -19,3 +19,7 @@ file links, then `git diff --check` for whitespace. Link fragments and API
 correctness require separate review. The [GPUI recipe harness](validation/gpui/README.md)
 compiles and runs selected examples directly from the Markdown against the
 published GPUI release or its matching source checkout.
+
+Run `python3 validation/test_history_candidates.py` to check history discovery
+against synthetic Claude Code, Codex, and OpenCode records. The tests use
+temporary files and a local SQLite fixture.

@@ -4,26 +4,36 @@ Agent storage formats change. Discover what exists, inspect schemas before relyi
 on them, and record the agent version when available. The locations and selectors
 below are starting points, not permission to treat every textual match as usage.
 
-Set a single normalized target name first. Skill names should be lowercase and
-hyphen-separated, which keeps the sample regular expressions safe:
+## Shared Controls
+
+Freeze one UTC cutoff before discovery and identify the current audit root,
+ancestors, and descendants. Use the same exclusions and exclusive cutoff in
+**every** store. Record file counts, retained time ranges, missing stores and
+any gaps in lineage coverage. Keep paths local and replace the home directory
+with `~` in reports.
+
+The [candidate scanner](../scripts/history_candidates.py) uses Python 3.9+
+and reads only the JSONL files or SQLite databases passed to it. Run from
+the skill directory in Bash. Set `AUDIT_ID` to the actual audit session ID.
+Append `--exclude ID` for **each** additional lineage member before any scan.
+Reuse this array across commands, including retries.
 
 ```bash
 TARGET=gpui
+CUTOFF=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+bounds=(--cutoff "$CUTOFF" --exclude "${AUDIT_ID:?set the audit session ID}")
+# Repeat for each additional ID
+# bounds+=(--exclude "$LINEAGE_ID")
+scan=(python3 scripts/history_candidates.py "${bounds[@]}")
 ```
 
-Use `rg` for candidate discovery, `jq` for JSON Lines, and `sqlite3 -readonly` for
-SQLite. Do not print whole matching transcripts. Extract IDs and locators first,
-then read narrow context for the selected root sessions.
-
-## Shared Controls
-
-Before searching any store:
-
-1. Record a UTC cutoff and the current audit lineage.
-2. Record file counts and retained timestamp ranges.
-3. Exclude post-cutoff records and the current audit lineage.
-4. Normalize paths by replacing the home directory with `~` in reports.
-5. Track parse failures; zero valid matches is different from an unreadable store.
+The scanner prints only candidate kinds, IDs and file/line or part locators.
+It skips records lacking a usable session ID or timestamp. A nonzero exit
+means incomplete coverage. Investigate the schema or access problem before
+interpreting an empty result. Open only selected records to confirm roles,
+success, time bounds and lineage. Never copy a whole command, tool input,
+message or result into the report. Apply the same bounds and projection when
+adapting the selectors to a different format.
 
 Look for `skills-lock.json` in projects associated with candidate sessions:
 
@@ -50,52 +60,24 @@ Respect `CLAUDE_CONFIG_DIR` if it is set. Some stores may not exist.
 
 ### Native skill calls
 
-Claude transcript rows commonly store a `Skill` tool call inside an assistant
-message. Extract the content item and deduplicate by tool-use ID:
+The scanner checks assistant `tool_use` items named `Skill` and recognizes
+both bare and namespaced targets such as `plugin:gpui`. Deduplicate by
+tool-use ID and confirm the full name on the selected item.
 
 ```bash
 CLAUDE_ROOT="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-
-rg --files "$CLAUDE_ROOT/projects" -g '*.jsonl' -0 |
-  xargs -0 jq -rc --arg skill "$TARGET" '
-    select(.type == "assistant") as $row
-    | $row.message.content[]?
-    | select(
-        .type == "tool_use"
-        and ((.name // "") | ascii_downcase) == "skill"
-      )
-    | (.input.skill // .input.name // "") as $loaded
-    | select($loaded == $skill or ($loaded | endswith(":" + $skill)))
-    | {
-        source_file: input_filename,
-        timestamp: $row.timestamp,
-        session_id: ($row.sessionId // $row.session_id),
-        native_id: .id,
-        loaded_name: $loaded,
-        args: (.input.args // null)
-      }
-  '
+find "$CLAUDE_ROOT/projects" -type f -name '*.jsonl' \
+  -exec "${scan[@]}" claude "$TARGET" {} +
 ```
-
-Namespaced names such as `plugin:gpui` still identify the base target when they
-end in `:<target>`, but retain the full loaded name in evidence.
 
 ### Human slash commands
 
-Submitted commands can survive in `history.jsonl` after their transcripts are
-deleted:
+Submitted commands can survive in `history.jsonl` after their transcripts
+are deleted. The scanner checks the beginning of `display` or `input` and
+omits arguments.
 
 ```bash
-jq -rc --arg skill "$TARGET" '
-  (.display // .input // "") as $text
-  | select($text | test("^/" + $skill + "([[:space:]]|$)"; "i"))
-  | {
-      timestamp: (.timestamp // null),
-      session_id: (.sessionId // null),
-      project: (.project // null),
-      command: $text
-    }
-' "$CLAUDE_ROOT/history.jsonl"
+"${scan[@]}" claude "$TARGET" "$CLAUDE_ROOT/history.jsonl"
 ```
 
 Retained expanded commands commonly contain:
@@ -143,32 +125,15 @@ missing rollouts; do not add their duplicated records to canonical counts.
 
 ### Canonical tool-call extraction
 
-Codex often loads a skill by reading its `SKILL.md` through an `exec`-style tool,
-not through a dedicated skill tool. Extract canonical tool inputs first:
+Use the rollout's `session_meta.payload.id` and canonical `response_item`
+tool calls. The scanner decodes arguments and checks input strings for
+relative and absolute paths such as `gpui/SKILL.md` and
+`/repo/skills/gpui/SKILL.md`. A path match still needs review.
 
 ```bash
 CODEX_ROOT="${CODEX_HOME:-$HOME/.codex}"
-
-rg --files "$CODEX_ROOT/sessions" "$CODEX_ROOT/archived_sessions" -g '*.jsonl' -0 |
-  xargs -0 jq -rc '
-    select(.type == "response_item")
-    | select(
-        .payload.type == "function_call"
-        or .payload.type == "custom_tool_call"
-        or .payload.type == "mcp_tool_call"
-      )
-    | {
-        source_file: input_filename,
-        timestamp,
-        call_id: (.payload.call_id // .payload.id),
-        tool: (.payload.name // null),
-        input: (
-          (.payload.arguments // .payload.input // "")
-          | if type == "string" then . else tojson end
-        )
-      }
-  ' |
-  rg -i "(^|/)${TARGET}/SKILL\\.md"
+find "$CODEX_ROOT/sessions" "$CODEX_ROOT/archived_sessions" -type f -name '*.jsonl' \
+  -exec "${scan[@]}" codex "$TARGET" {} +
 ```
 
 Confirm the corresponding tool output succeeded and actually returned content.
@@ -228,10 +193,11 @@ Do not assume legacy `storage/` contains current transcripts. Inspect the live
 database schema first:
 
 ```bash
-sqlite3 -readonly "$HOME/.local/share/opencode/opencode.db" '.tables'
-sqlite3 -readonly "$HOME/.local/share/opencode/opencode.db" '.schema session'
-sqlite3 -readonly "$HOME/.local/share/opencode/opencode.db" '.schema message'
-sqlite3 -readonly "$HOME/.local/share/opencode/opencode.db" '.schema part'
+DB="${XDG_DATA_HOME:-$HOME/.local/share}/opencode/opencode.db"
+sqlite3 -readonly "$DB" '.tables'
+sqlite3 -readonly "$DB" '.schema session'
+sqlite3 -readonly "$DB" '.schema message'
+sqlite3 -readonly "$DB" '.schema part'
 ```
 
 Do not open a WAL-mode live database with `immutable=1`; that can hide committed
@@ -239,40 +205,14 @@ data still present in the WAL. Use `-readonly` and `PRAGMA query_only=ON`.
 
 ### Canonical part rows
 
-In the observed schema, `message.data` contains the role and `part.data` contains
-text or tool state. Adapt after schema inspection if the installed version differs:
+The scanner opens SQLite read-only with `query_only`, follows
+`session.parent_id` to exclude descendants, and filters on `part.time_created`
+in Unix milliseconds. It uses the role in `message.data` and checks the
+matching tool input or command in `part.data` locally. Adapt to the installed
+schema if needed.
 
 ```bash
-DB="${XDG_DATA_HOME:-$HOME/.local/share}/opencode/opencode.db"
-CUTOFF_MS=$(( $(date +%s) * 1000 ))
-
-sqlite3 -readonly -json "$DB" "
-  PRAGMA query_only=ON;
-  SELECT
-    s.id AS session_id,
-    s.parent_id AS parent_session_id,
-    p.id AS part_id,
-    p.time_created,
-    json_extract(m.data, '$.role') AS role,
-    json_extract(p.data, '$.type') AS part_type,
-    json_extract(p.data, '$.tool') AS tool,
-    json_extract(p.data, '$.callID') AS call_id,
-    coalesce(
-      json_extract(p.data, '$.state.input.name'),
-      json_extract(p.data, '$.state.input.skill')
-    ) AS skill_name,
-    coalesce(
-      json_extract(p.data, '$.state.input.filePath'),
-      json_extract(p.data, '$.state.input.path')
-    ) AS file_path,
-    json_extract(p.data, '$.state.status') AS status,
-    json_extract(p.data, '$.text') AS text
-  FROM part p
-  JOIN message m ON m.id = p.message_id
-  JOIN session s ON s.id = p.session_id
-  WHERE p.time_created < $CUTOFF_MS
-    AND instr(lower(p.data), lower('$TARGET')) > 0;
-"
+"${scan[@]}" opencode "$TARGET" "$DB"
 ```
 
 Classify from canonical parts:
