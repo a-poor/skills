@@ -28,13 +28,22 @@ Use direct `Cell` or `Buffer` assertions for colors and modifiers. Text snapshot
 
 Create `Terminal<TestBackend>` at a fixed size, render the same top-level path as production, and inspect the completed buffer. Assert cursor position/visibility when the version's test backend supports it.
 
-A typical structure, adapted to the project's pinned APIs, is:
+On Ratatui 0.30.2, a boxed error return accepts the test backend's error
+type. For an application test, replace the paragraph with `render_app(frame, &app)`
+and build the expected buffer for that screen.
 
 ```rust
-let backend = TestBackend::new(40, 10);
-let mut terminal = Terminal::new(backend)?;
-let completed = terminal.draw(|frame| render_app(frame, &app))?;
-assert_eq!(completed.buffer, &expected);
+#[test]
+fn renders_greeting() -> Result<(), Box<dyn std::error::Error>> {
+    use ratatui::{Terminal, backend::TestBackend, buffer::Buffer, widgets::Paragraph};
+
+    let mut terminal = Terminal::new(TestBackend::new(5, 1))?;
+    let completed = terminal.draw(|frame| {
+        frame.render_widget(Paragraph::new("hello"), frame.area());
+    })?;
+    assert_eq!(completed.buffer, &Buffer::with_lines(["hello"]));
+    Ok(())
+}
 ```
 
 Use [`TestBackend`](https://docs.rs/ratatui/latest/ratatui/backend/struct.TestBackend.html) and [`CompletedFrame`](https://docs.rs/ratatui/latest/ratatui/struct.CompletedFrame.html) only as supported by the pinned release.
