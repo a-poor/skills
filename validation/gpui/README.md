@@ -26,7 +26,11 @@ consumer manifest are removed after the run, including on failure.
 Coverage:
 
 - Entity creation, updates, and reads without a window.
-- A self-subscription receiving the emitted value.
+- Self-subscription and a second entity receiving a data source's events.
+- Conversion of a UTF-8 search match after an emoji to a UTF-16 replacement.
+- Light and dark theme contrast, including pressed buttons and tinted error
+  backgrounds. The button and focus ring compile against the same theme module.
+  Keyboard interaction and visual focus treatment need a visible app.
 - Awaited and detached tasks updating their owner.
 - Timers remaining pending until the test clock reaches the deadline.
 - Deferred selection updates occurring after the current borrow ends.

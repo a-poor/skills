@@ -56,23 +56,22 @@ impl FocusableComponent {
 
 ```rust
 impl MyComponent {
-    // FocusHandle::focus takes the window and app context (window.rs:541);
-    // it is sugar for window.focus(&handle, cx) (window.rs:2036)
+    // Equivalent to window.focus(&self.focus_handle, cx)
     fn focus(&mut self, window: &mut Window, cx: &mut App) {
         self.focus_handle.focus(window, cx);
     }
 
-    // is_focused reads from the Window, not the App (window.rs:545)
+    // is_focused reads from the Window, not the App
     fn is_focused(&self, window: &Window) -> bool {
         self.focus_handle.is_focused(window)
     }
 
-    // Remove focus from everything in the window (window.rs:2060)
-    fn blur(&mut self, window: &mut Window) {
-        window.blur();
+    // Remove focus from everything in the window
+    fn blur(&mut self, window: &mut Window, cx: &mut App) {
+        window.blur(cx);
     }
 
-    // The currently focused handle, if any (window.rs:2030)
+    // The currently focused handle, if any
     fn focused(&self, window: &Window, cx: &App) -> Option<FocusHandle> {
         window.focused(cx)
     }
@@ -136,7 +135,7 @@ Related variants (all on `Context<T>`): `on_focus_in`/`on_focus_out` fire when t
 
 ### Tab Order
 
-Tab navigation is **not** automatic. `track_focus()` only makes the element focusable and applies focused styles — it does not put it in the tab order. Opt in with `.tab_index(isize)` (elements/div.rs:762-772), and move focus with `window.focus_next()` / `window.focus_prev()` (window.rs:2079/2090), typically from Tab/Shift-Tab action handlers.
+Tab navigation is **not** automatic. `track_focus()` only makes the element focusable and applies focused styles — it does not put it in the tab order. Opt in with `.tab_index(isize)` (elements/div.rs:762-772), and move focus with `window.focus_next(cx)` / `window.focus_prev(cx)`, typically from Tab/Shift-Tab action handlers.
 
 ```rust
 div()

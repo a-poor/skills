@@ -14,7 +14,7 @@ Three coordinate systems meet here; conversion errors are the classic LSP-integr
 | `lsp_types::Position { line, character }` | LSP wire (default) | **UTF-16** code units, 0-based |
 | `OffsetUtf16` | IME (core-editing.md) | UTF-16 code units |
 
-Put the conversions on your rope as an extension trait (`offset_to_position`, `position_to_offset`, and the row/col variants) and convert **at the seam boundary** — providers take byte offsets, the LSP client converts to/from `Position` when serializing. (LSP 3.17 lets you negotiate UTF-8 positions; don't count on servers supporting it.) Reuse `lsp_types` structs on your seams (`Hover`, `LocationLink`, `Diagnostic`, `Position`) instead of inventing parallel types — both references do.
+Put the conversions on your rope as an extension trait (`offset_to_position`, `position_to_offset`, and the row/col variants) and convert **at the seam boundary** — providers take byte offsets, the LSP client converts to/from `Position` when serializing. (Use the server's negotiated position encoding for both directions. In LSP 3.17 this can be UTF-8, UTF-16, or UTF-32. Default to UTF-16 when omitted.) Reuse `lsp_types` structs on your seams (`Hover`, `LocationLink`, `Diagnostic`, `Position`) instead of inventing parallel types — both references do.
 
 ## Diagnostics: push model
 

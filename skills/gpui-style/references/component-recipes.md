@@ -9,9 +9,13 @@ Contents: [Preamble](#preamble) · [Button](#button) · [Icon button](#icon-butt
 
 ## Preamble
 
+<!-- gpui-check: button-imports -->
 ```rust
-use crate::theme::{ActiveTheme, SurfaceKind, Theme};
-use gpui::{BoxShadow, prelude::*, div, point, px, svg, FontWeight, SharedString};
+use crate::theme::{ActiveTheme, SurfaceKind};
+use gpui::{
+    App, BoxShadow, ClickEvent, ElementId, FontWeight, SharedString, Window,
+    div, point, prelude::*, px, svg,
+};
 ```
 
 Every recipe starts by resolving the surface it is drawn onto:
@@ -21,12 +25,14 @@ let t = cx.theme();
 let s = t.surface(self.on);   // self.on: SurfaceKind, defaults to App
 ```
 
-Two shared helpers — put them next to the theme module:
+Put the shared focus ring helper next to the theme module.
 
+<!-- gpui-check: focus-ring -->
 ```rust
 /// 3px focus ring. Zero blur, spread only, so it does not affect layout.
-pub fn focus_ring(color: gpui::Hsla) -> smallvec::SmallVec<[BoxShadow; 2]> {
-    smallvec::smallvec![BoxShadow {
+pub fn focus_ring(color: gpui::Hsla) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        inset: false,
         color,
         offset: point(px(0.), px(0.)),
         blur_radius: px(0.),
@@ -39,6 +45,7 @@ pub fn focus_ring(color: gpui::Hsla) -> smallvec::SmallVec<[BoxShadow; 2]> {
 
 Four variants, one shape. Only the color pair and hover source change.
 
+<!-- gpui-check: button -->
 ```rust
 #[derive(Clone, Copy, PartialEq, Default)]
 pub enum ButtonVariant { Primary, #[default] Secondary, Ghost, Destructive }
@@ -69,6 +76,7 @@ impl RenderOnce for Button {
             ButtonVariant::Destructive =>
                 (t.destructive, t.destructive_hover, t.destructive_hover, t.destructive_fg),
         };
+        let interactive_fg = if self.variant == ButtonVariant::Ghost { s.accent_fg } else { fg };
         let ring = t.ring_focus;
         let ring_border = s.ring;
         let radius = t.radius.md();
@@ -84,9 +92,9 @@ impl RenderOnce for Button {
             .text_size(cx.theme().font.sm)
             .font_weight(FontWeight::MEDIUM)
             .when(!self.disabled, |this| {
-                this.cursor_pointer()
-                    .hover(|st| st.bg(hover))
-                    .active(|st| st.bg(active))
+                this.tab_index(0).cursor_pointer()
+                    .hover(|st| st.bg(hover).text_color(interactive_fg))
+                    .active(|st| st.bg(active).text_color(interactive_fg))
                     .focus(|st| st.shadow(focus_ring(ring)).border_color(ring_border))
             })
             .when(self.disabled, |this| this.opacity(disabled_opacity).cursor_default())
@@ -102,6 +110,7 @@ impl RenderOnce for Button {
 Points that generalize:
 
 - **Ghost is transparent at rest and uses `s.accent` on hover** — that is what `accent` is for. It reads correctly on any surface because `accent` comes from the surface.
+- The ID keeps the target stable. On GPUI 0.3, `.tab_index(0)` makes the enabled button focusable and a tab stop. Group related controls with `.tab_group()` on their parent. Wire Tab and Shift-Tab into the app’s focus navigation.
 - Disabled is `opacity` + no handler + `cursor_default`. There are no disabled color tokens.
 - Copy `Hsla`/`Pixels` out of `cx.theme()` into locals before the builder chain — `cx` is borrowed immutably by `theme()` and you may need it mutably for listeners.
 
@@ -159,7 +168,7 @@ div()
 ```
 
 - Placeholder text is `s.muted_fg`. Never a lighter custom gray.
-- Label above is `s.fg`; help text below is `s.muted_fg`; error text is `t.destructive`.
+- Label above is `s.fg`; help text below is `s.muted_fg`; error text is `t.destructive_text`.
 - Invalid state changes **border + ring only**. Do not tint the field background — that reads as disabled.
 
 ## Card / panel
@@ -221,17 +230,19 @@ div()
     .border_1().border_color(s.border)
     .shadow_lg()
     .children(items.into_iter().map(|item| {
+        let (fg, hover_bg, hover_fg) = if item.destructive {
+            (t.destructive_text, t.destructive_subtle, t.destructive_text)
+        } else {
+            (s.fg, s.accent, s.accent_fg)
+        };
         div()
             .id(item.id)
             .flex().items_center().gap_2()
             .px_2p5().py_1p5().mx_1()
             .rounded(t.radius.sm())
             .text_size(t.font.sm)
-            .hover(|st| st.bg(s.accent).text_color(s.accent_fg))
-            .when(item.destructive, |this| {
-                this.text_color(t.destructive)
-                    .hover(|st| st.bg(t.destructive_subtle).text_color(t.destructive))
-            })
+            .text_color(fg)
+            .hover(|st| st.bg(hover_bg).text_color(hover_fg))
             .child(item.label)
             .child(div().flex_1())
             .child(div().text_color(s.muted_fg).text_size(t.font.xs).child(item.shortcut))
@@ -239,7 +250,9 @@ div()
     .child(div().h(px(1.)).my_1().bg(s.border))   // separator
 ```
 
-A destructive menu item is `destructive` **text** on the normal surface, hovering to `destructive_subtle`. Do not fill it solid — that is for buttons.
+Use `destructive_text` on the popover and apply `destructive_subtle` on hover.
+Choose colors before calling `.hover()` once per row. GPUI 0.3 debug builds
+assert if you register a second hover style.
 
 Wrap in `deferred(anchored(...))` for correct stacking; see the `gpui` skill's overlay reference.
 
@@ -290,11 +303,11 @@ div()
     .text_size(t.font.xs).font_weight(FontWeight::MEDIUM)
     .bg(t.secondary).text_color(t.secondary_fg)          // neutral
     // .bg(s.primary).text_color(s.primary_fg)           // emphasis
-    // .bg(t.destructive_subtle).text_color(t.destructive)  // error
+    // .bg(t.destructive_subtle).text_color(t.destructive_text)  // error
     .child(self.label)
 ```
 
-`destructive_subtle` + `destructive` text is the standard low-noise status treatment — reuse it for error banners and invalid-field messages.
+`destructive_subtle` + `destructive_text` is the standard low-noise status treatment — reuse it for error banners and invalid-field messages.
 
 ## Table
 
@@ -332,6 +345,22 @@ div().absolute().inset_0().bg(t.scrim)
 ```
 
 Modal bodies are `Card`, not `Popover` — they are content, not a transient layer. Footers put the primary action last (right) and use `Ghost` for cancel.
+
+## Tooltip
+
+Use the popover surface for the tooltip body. Return it from the tooltip
+view's render method and attach the view to the trigger with `.tooltip(...)`.
+
+```rust
+let t = cx.theme();
+let s = t.surface(SurfaceKind::Popover);
+div()
+    .bg(s.bg).text_color(s.fg)
+    .border_1().border_color(s.border)
+    .rounded(t.radius.md()).shadow_lg()
+    .px_2().py_1().text_size(t.font.sm)
+    .child(self.label.clone())
+```
 
 ## Separator / empty state
 

@@ -497,50 +497,50 @@ impl Observer {
 
 ### 7. Event Subscription
 
-Handle events emitted by other entities.
+Declare the event type on the source. Keep the subscription alive for as long
+as the consumer should receive updates.
 
+<!-- gpui-check: data-subscription -->
 ```rust
-#[derive(Clone)]
-enum DataEvent {
-    Updated,
-    Deleted,
-}
+use gpui::{AppContext, Context, Entity, EventEmitter, TestAppContext};
 
-struct DataSource {
-    data: Vec<String>,
-}
+struct DataEvent(usize);
+struct DataSource(Vec<String>);
+
+impl EventEmitter<DataEvent> for DataSource {}
 
 impl DataSource {
-    fn update_data(&mut self, cx: &mut Context<Self>) {
-        // Update data
-        cx.emit(DataEvent::Updated);
+    fn push(&mut self, value: String, cx: &mut Context<Self>) {
+        self.0.push(value);
+        cx.emit(DataEvent(self.0.len()));
         cx.notify();
     }
 }
 
 struct DataConsumer {
     source: Entity<DataSource>,
+    count: usize,
 }
 
 impl DataConsumer {
-    fn new(source: Entity<DataSource>, cx: &mut App) -> Entity<Self> {
-        cx.new(|cx| {
-            // Subscribe to events
-            cx.subscribe(&source, |this, source, event: &DataEvent, cx| {
-                match event {
-                    DataEvent::Updated => {
-                        // Handle update
-                        cx.notify();
-                    }
-                    DataEvent::Deleted => {
-                        // Handle deletion
-                    }
-                }
-            }).detach();
+    fn new(source: Entity<DataSource>, cx: &mut Context<Self>) -> Self {
+        cx.subscribe(&source, |this, _, event: &DataEvent, cx| {
+            this.count = event.0;
+            cx.notify();
+        }).detach();
 
-            Self { source }
-        })
+        let count = source.read(cx).0.len();
+        Self { source, count }
     }
+}
+
+#[gpui::test]
+fn consumer_tracks_source(cx: &mut TestAppContext) {
+    let source = cx.new(|_| DataSource(Vec::new()));
+    let consumer = cx.new(|cx| DataConsumer::new(source, cx));
+    let source = consumer.read_with(cx, |view, _| view.source.clone());
+    source.update(cx, |state, cx| state.push("first".into(), cx));
+    assert_eq!(consumer.read_with(cx, |view, _| view.count), 1);
 }
 ```
 

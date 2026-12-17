@@ -225,7 +225,7 @@ Nearly every scroll or truncation failure traces to this:
 ## Hover, active & groups
 
 ```rust
-div().id("row")                       // hover/active styling needs a stateful element
+div().id("row")                       // active styling needs a stateful element
     .hover(|s| s.bg(rgb(0x333333)))
     .active(|s| s.opacity(0.8))
 
@@ -337,8 +337,8 @@ div()
     .text_sm()          // font-size: small
     .text_base()        // font-size: base
     .text_lg()          // font-size: large
-    .font_bold()        // font-weight: bold
-    .line_height_snug() // tighter line height
+    .font_weight(FontWeight::BOLD)
+    .line_height(px(24.))
     .truncate()         // overflow: ellipsis, single line
     .whitespace_nowrap()
 ```

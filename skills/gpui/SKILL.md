@@ -70,8 +70,10 @@ signatures. The standalone repository also has [runnable examples](https://githu
 
 The skills repository's `validation/gpui/check.py` extracts and runs the marked
 entity, event, async task, timer, deferred-update, and custom text-element recipes
-against GPUI 0.3.0. The desktop startup example and action bindings were also
-compile-checked on macOS. Use a visible app for native interaction checks.
+against GPUI 0.3.0. It also tests search range conversion and theme contrast and
+compiles the button and focus ring from the companion skills. The desktop startup
+example and action bindings were also compile-checked on macOS. Use a visible
+app for native interaction checks.
 
 ## Extended References
 

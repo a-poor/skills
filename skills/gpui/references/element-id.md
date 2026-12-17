@@ -1,7 +1,7 @@
 # ElementId
 
 `ElementId` is a unique identifier for a GPUI element. It is required for elements that need:
-- Mouse event handling (`on_click`, `on_hover`, etc.)
+- Stateful handlers such as `on_click` and `on_hover`
 - State storage via `window.use_keyed_state`
 - Interaction tracking
 
@@ -15,26 +15,27 @@ div().id(42usize)               // ElementId from usize
 div().id(ElementId::from(idx))  // Explicit
 ```
 
-The precise rule: plain divs (`InteractiveElement`) can take `.hover(...)` styling and raw mouse handlers
-(`on_mouse_down` etc.), but **`.on_click`, `.active()`, `.tooltip()`, `.track_focus()`, scroll-state
-tracking (`overflow_*_scroll`), and any hover state that must persist across frames require
-`StatefulInteractiveElement`** — i.e. an `.id()`. The id is what keys the element's persistent state from
-frame to frame (a common symptom of a missing/unstable id: hover or click state that never updates).
+A plain div supports `.hover(...)`, raw mouse handlers such as `.on_mouse_down(...)`,
+and `.track_focus(&handle).focus(...)` via `InteractiveElement`. The handle makes
+it focusable. Use `.id(...)` for `StatefulInteractiveElement` methods such as
+`.on_click(...)`, `.on_hover(...)`, `.active(...)`, `.tooltip(...)`, and
+`.overflow_y_scroll()`. Keep the ID stable so state survives across frames.
 
 ## Accepted Types
 
 ```rust
-impl Into<ElementId> for &str      // "my-id"
+impl Into<ElementId> for &'static str      // "my-id"
 impl Into<ElementId> for String    // String::from("my-id")
 impl Into<ElementId> for usize     // 0, 1, 2, ...
 impl Into<ElementId> for u64
 impl Into<ElementId> for SharedString
-impl Into<ElementId> for (&str, usize)  // ("row", ix) — name + integer tuples
+impl Into<ElementId> for (&'static str, usize)  // ("row", ix) — name + integer tuples
 ```
 
-Gotcha: tuples only combine a name with an **integer** — `(&str, SharedString)` is not convertible
-(compile error). If your key is a string, pass the `SharedString` directly (`.id(chat_id.clone())`) or
-format a combined string.
+A borrowed string literal works directly. For dynamic names use `String` or
+`SharedString`. To combine a name and a string key, use
+`.id((ElementId::from("row"), key))` where `key` converts to `SharedString`.
+The tuple `(&str, SharedString)` has no direct conversion in 0.3.0.
 
 ## Uniqueness Rules
 

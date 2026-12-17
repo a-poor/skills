@@ -13,16 +13,30 @@ import tempfile
 VERSION = "0.3.0"
 REVISION = "531fd5df2f7fb9c6f8406f885c5254dfa5755ba9"  # v0.3.0
 ROOT = Path(__file__).resolve().parents[2]
-REFERENCES = ROOT / "skills/gpui/references"
+GPUI = ROOT / "skills/gpui/references"
+EDITOR = ROOT / "skills/gpui-editor/references"
+STYLE = ROOT / "skills/gpui-style/references"
 RECIPES = {
-    "entity_test": [("test-reference.md", "entity-test")],
-    "event_test": [("test-reference.md", "event-test")],
-    "async_test": [("test-reference.md", "async-test")],
-    "timer_test": [("test-reference.md", "timer-test")],
-    "deferred_test": [("test-reference.md", "deferred-test")],
+    "entity_test": [(GPUI / "test-reference.md", "entity-test")],
+    "event_test": [(GPUI / "test-reference.md", "event-test")],
+    "async_test": [(GPUI / "test-reference.md", "async-test")],
+    "timer_test": [(GPUI / "test-reference.md", "timer-test")],
+    "deferred_test": [(GPUI / "test-reference.md", "deferred-test")],
+    "data_subscription": [(GPUI / "entity-patterns.md", "data-subscription")],
+    "search_range": [(EDITOR / "search.md", "search-range")],
+    "theme": [
+        (STYLE / "theme-module.md", "theme-module"),
+        (STYLE / "authoring-themes.md", "theme-presets"),
+        (STYLE / "theme-module.md", "theme-tests"),
+    ],
+    "button": [
+        (STYLE / "component-recipes.md", "button-imports"),
+        (STYLE / "component-recipes.md", "focus-ring"),
+        (STYLE / "component-recipes.md", "button"),
+    ],
     "simple_text": [
-        ("element-examples.md", "simple-text"),
-        ("element-examples.md", "simple-text-test"),
+        (GPUI / "element-examples.md", "simple-text"),
+        (GPUI / "element-examples.md", "simple-text-test"),
     ],
 }
 
@@ -36,7 +50,7 @@ def revision(path):
 
 
 def extract(filename, name):
-    document = (REFERENCES / filename).read_text()
+    document = filename.read_text()
     marker = f"<!-- gpui-check: {name} -->"
     if document.count(marker) != 1:
         raise ValueError(f"{filename}: expected exactly one {marker}")
@@ -66,7 +80,9 @@ def main():
     modules = []
     for name, blocks in RECIPES.items():
         source = "\n\n".join(extract(*block) for block in blocks)
-        modules.append(f"mod {name} {{\n{source}\n}}")
+        # The fixture uses only a subset of the shared styling API.
+        attrs = "#[allow(dead_code, unused_imports)]\n" if name in {"theme", "button"} else ""
+        modules.append(f"{attrs}mod {name} {{\n{source}\n}}")
 
     with tempfile.TemporaryDirectory(prefix="skills-gpui-check-") as directory:
         fixture = Path(directory)
@@ -80,6 +96,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
 gpui = { GPUI_SOURCE, default-features = false, features = ["test-support"] }
 
 [profile.dev]

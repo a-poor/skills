@@ -59,7 +59,8 @@ Colors are `gpui::Hsla`. Tokens divide into **per-surface** tokens (they differ 
 |---|---|
 | `secondary` / `secondary_fg` | filled but non-committal control (secondary button) |
 | `muted` | inert tinted fill: table headers, code blocks, skeletons, wells |
-| `destructive` / `destructive_fg` | danger: delete actions, error state |
+| `destructive` / `destructive_fg` | solid danger button fill and label |
+| `destructive_text` | error labels, badges, and destructive menu text |
 | `input` | border color of form controls (usually `border`, split out so fields can be more or less prominent than dividers) |
 | `chart[5]` | ordered categorical series for data viz |
 | `radius` | one base length; the whole scale derives from it |
@@ -72,7 +73,7 @@ Notes on the roles that are easy to get wrong:
 - `muted_fg` is the second-most-used token in a real app. Every caption, placeholder, and secondary label. There is no third gray — if text is not `fg` it is `muted_fg`.
 - `secondary` is *a variant you choose*; `accent` is *a state that happens to you* (hover, selection). They often have similar values; they are not interchangeable in code.
 - `ring` is separate from `primary` so focus visibility survives any brand color change.
-- There is deliberately no `success`/`warning`/`info`. Add them only if the app needs them, and add them as full `(color, fg, subtle)` triples matching `destructive`.
+- There is deliberately no `success`/`warning`/`info`. Add them only if the app needs them, and give each a fill, label, text color and subtle tint like `destructive`.
 
 ## 2. The pairing convention (the load-bearing rule)
 
@@ -177,7 +178,8 @@ div()
     .cursor_pointer()
 ```
 
-`.hover()` needs no id; `.active()` and `.focus()` require `.id(...)` (it turns `Div` into `Stateful<Div>`).
+On GPUI 0.3, `.hover()` and `.focus()` work on a plain `Div`. Use `.id(...)`
+for `.active()` and `.on_click(...)` to obtain a `Stateful<Div>`.
 
 Focus styling does not itself establish keyboard navigation. Preserve or provide
 the intended focus handle (`.track_focus(&handle)`), tab order (`.tab_index(...)`),
@@ -188,8 +190,10 @@ from keyboard navigation; `.focus(...)` also applies after pointer focus.
 Focus ring recipe — GPUI has no CSS `outline`, so use a zero-blur spread shadow, which does not affect layout:
 
 ```rust
-use gpui::{BoxShadow, point, px};
-.focus(|st| st.shadow(smallvec::smallvec![BoxShadow {
+use gpui::{BoxShadow, div, point, prelude::*, px};
+
+div().track_focus(&handle).focus(|st| st.shadow(vec![BoxShadow {
+    inset: false,
     color: t.ring_focus,
     offset: point(px(0.), px(0.)),
     blur_radius: px(0.),
@@ -282,9 +286,9 @@ Load these as needed — do not read all three up front.
 
 | File | Read when |
 |---|---|
-| `references/theme-module.md` | Scaffolding the theme: complete `theme.rs` with `Theme`/`ThemeSpec`/`Surface`/`Derivation`, the `Global` impl, the `ActiveTheme` extension trait, OKLCH→`Hsla` conversion, contrast validation, and light/dark switching. |
-| `references/component-recipes.md` | Building or restyling a specific widget: button variants, input, card, list row, menu, sidebar, badge, table, modal, tooltip — each as correct token usage. |
-| `references/authoring-themes.md` | Choosing actual color values: the decision checklist in dependency order, the OKLCH lightness ladder, dark-mode adjustment rules, and a worked light/dark pair. |
+| [`references/theme-module.md`](references/theme-module.md) | Scaffolding the theme: complete `theme.rs` with `Theme`/`ThemeSpec`/`Surface`/`Derivation`, the `Global` impl, the `ActiveTheme` extension trait, OKLCH→`Hsla` conversion, contrast validation, and light/dark switching. |
+| [`references/component-recipes.md`](references/component-recipes.md) | Building or restyling a specific widget: button variants, input, card, list row, menu, sidebar, badge, table, modal, tooltip — each as correct token usage. |
+| [`references/authoring-themes.md`](references/authoring-themes.md) | Choosing actual color values: the decision checklist in dependency order, the OKLCH lightness ladder, dark-mode adjustment rules, and a worked light/dark pair. |
 
 ## Ground truth
 

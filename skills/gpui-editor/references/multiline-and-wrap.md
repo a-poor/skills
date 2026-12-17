@@ -95,7 +95,14 @@ Scrollbar: thumb = `(visible / total) × track`, clamped to a minimum size; the 
 Keep the cursor visible after commands. **Where you resolve the request depends on who owns the scroll state:**
 
 - **Zed's editor** owns scroll position as its own state feeding its own paint, so it queues a request (as a side effect of selection changes) and consumes it once per frame in prepaint where bounds/line_height are known.
-- **A from-scratch editor inside a `ScrollHandle`-tracked scrollable div must NOT do that.** gpui silently drops `cx.notify()` (and `window.refresh()`) while a draw is in progress — `WindowInvalidator::invalidate_view` is gated on `draw_phase == DrawPhase::None` — so a `set_offset` from prepaint stores the offset but schedules **no frame**; the jump only appears at the next incidental redraw (an idle editor's cursor-blink tick, up to ~500ms later — reads as "cmd-Home/paste lands late"). The parent div has also already applied the *old* offset to your bounds this frame. Instead, resolve autoscroll **synchronously in handler context** (action/mouse handlers, `replace_text_in_range` — they run at `DrawPhase::None`, before the frame draws): compute the cursor's row from the cached wrap, adjust `scroll_handle.offset()`, done — the action's own frame renders at the destination, zero extra latency. Two gotchas: handler-context `window.text_style()` is the **root** style, not your element's — stash font/font_size (and line_height) in the layout snapshot at paint time and reuse them for handler-side wrap/shaping, or the wrap cache misses *and* disagrees with what's on screen; and keep a consume-in-prepaint fallback only for requests queued before the first paint. (`ScrollHandle::set_offset` doesn't clamp; the div clamps when applying at draw time, so overshooting a stale max is safe.)
+- **Inside a scrollable div**, adjust the `ScrollHandle` in the action, input, or mouse handler. Use the cached wrap and the element's saved font, size, and line height. Handler-time `window.text_style()` gives the root style. The div clamps the offset during layout, so the handler can request a destination beyond the previous max.
+
+By prepaint the parent may already have applied the old offset. In GPUI 0.3,
+`set_offset` alone schedules no frame, and ordinary `cx.notify()` or
+`window.refresh()` during drawing cannot reliably schedule a redraw. If the
+first layout supplies missing geometry, consume the pending request and call
+`window.request_animation_frame()` only when the offset actually changes.
+This avoids waiting for a blink tick or scheduling a continuous redraw.
 
 Zed's strategies (`scroll/autoscroll.rs`):
 

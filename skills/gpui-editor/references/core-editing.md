@@ -11,7 +11,7 @@ For multi-line layout and wrapping see multiline-and-wrap.md; for styled/highlig
 
 ## The architecture in one diagram
 
-```
+```text
                 keystroke
                     │
       ┌─────────────┴───────────────┐
@@ -51,17 +51,20 @@ impl TextInput {
     fn cursor_offset(&self) -> usize {
         if self.selection_reversed { self.selected_range.start } else { self.selected_range.end }
     }
-    fn move_to(&mut self, offset: usize, cx: &mut Context<Self>) {
+    fn move_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
         self.selected_range = offset..offset;
+        self.selection_reversed = false;
+        window.notify_text_selection_changed(&self.focus_handle);
         cx.notify()
     }
-    fn select_to(&mut self, offset: usize, cx: &mut Context<Self>) {
+    fn select_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
         if self.selection_reversed { self.selected_range.start = offset }
         else { self.selected_range.end = offset };
         if self.selected_range.end < self.selected_range.start {
             self.selection_reversed = !self.selection_reversed;
             self.selected_range = self.selected_range.end..self.selected_range.start;
         }
+        window.notify_text_selection_changed(&self.focus_handle);
         cx.notify()
     }
 }
@@ -112,7 +115,7 @@ fn backspace(&mut self, _: &Backspace, window: &mut Window, cx: &mut Context<Sel
     if self.selected_range.is_empty() {
         let prev = self.previous_boundary(self.cursor_offset());
         if self.cursor_offset() == prev { window.play_system_bell(); return; }
-        self.select_to(prev, cx);
+        self.select_to(prev, window, cx);
     }
     self.replace_text_in_range(None, "", window, cx)   // the one mutation funnel
 }
@@ -122,7 +125,7 @@ fn copy(&mut self, _: &Copy, _w: &mut Window, cx: &mut Context<Self>) {
             self.content[self.selected_range.clone()].to_string()));
     }
 }
-fn paste(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
     if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
         self.replace_text_in_range(None, &text.replace("\n", " "), window, cx)  // single-line: strip \n
     }
@@ -166,11 +169,16 @@ The methods:
 | `character_index_for_point(point, ..) -> Option<usize>` | Reverse hit-test for accessibility. |
 | `accepts_text_input(..) -> bool` (has default) | Return false for read-only/disabled. |
 
+After an edit or selection change, invalidate the corresponding native text
+state with `window.notify_text_input_changed` or `window.notify_text_selection_changed`
+and request the view update with `cx.notify()`. Apply this to application actions
+as well as platform input. See [EntityInputHandler](https://docs.rs/gpui/0.3.0/gpui/trait.EntityInputHandler.html).
+
 The two core impls:
 
 ```rust
 fn replace_text_in_range(&mut self, range_utf16: Option<Range<usize>>, new_text: &str,
-                         _window: &mut Window, cx: &mut Context<Self>) {
+                         window: &mut Window, cx: &mut Context<Self>) {
     // priority: explicit range > marked (composition) range > current selection
     let range = range_utf16.as_ref().map(|r| self.range_from_utf16(r))
         .or(self.marked_range.clone())
@@ -179,12 +187,14 @@ fn replace_text_in_range(&mut self, range_utf16: Option<Range<usize>>, new_text:
                     + &self.content[range.end..]).into();
     self.selected_range = range.start + new_text.len()..range.start + new_text.len();
     self.marked_range.take();
+    self.selection_reversed = false;
+    window.notify_text_input_changed(&self.focus_handle);
     cx.notify();
 }
 
 fn replace_and_mark_text_in_range(&mut self, range_utf16: Option<Range<usize>>, new_text: &str,
                                   new_selected_range_utf16: Option<Range<usize>>,
-                                  _window: &mut Window, cx: &mut Context<Self>) {
+                                  window: &mut Window, cx: &mut Context<Self>) {
     let range = range_utf16.as_ref().map(|r| self.range_from_utf16(r))
         .or(self.marked_range.clone())
         .unwrap_or(self.selected_range.clone());
@@ -203,6 +213,7 @@ fn replace_and_mark_text_in_range(&mut self, range_utf16: Option<Range<usize>>, 
         })
         .unwrap_or_else(|| range.start + new_text.len()..range.start + new_text.len());
     self.selection_reversed = false;
+    window.notify_text_input_changed(&self.focus_handle);
     cx.notify();
 }
 
@@ -320,16 +331,16 @@ fn index_for_mouse_position(&self, position: Point<Pixels>) -> usize {
     line.closest_index_for_x(position.x - bounds.left())             // position is WINDOW-space
 }
 
-fn on_mouse_down(&mut self, ev: &MouseDownEvent, _w: &mut Window, cx: &mut Context<Self>) {
+fn on_mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
     self.is_selecting = true;
     let ix = self.index_for_mouse_position(ev.position);
-    if ev.modifiers.shift { self.select_to(ix, cx); } else { self.move_to(ix, cx); }
+    if ev.modifiers.shift { self.select_to(ix, window, cx); } else { self.move_to(ix, window, cx); }
 }
 fn on_mouse_up(&mut self, _: &MouseUpEvent, _w: &mut Window, _cx: &mut Context<Self>) {
     self.is_selecting = false;
 }
-fn on_mouse_move(&mut self, ev: &MouseMoveEvent, _w: &mut Window, cx: &mut Context<Self>) {
-    if self.is_selecting { self.select_to(self.index_for_mouse_position(ev.position), cx); }
+fn on_mouse_move(&mut self, ev: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+    if self.is_selecting { self.select_to(self.index_for_mouse_position(ev.position), window, cx); }
 }
 ```
 
@@ -347,6 +358,7 @@ impl Render for TextInput {
             .key_context("TextInput")               // names the keymap context
             .track_focus(&self.focus_handle(cx))    // makes the subtree a focus target
             .cursor(CursorStyle::IBeam)
+            .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::backspace))
             .on_action(cx.listener(Self::delete))
             // ... one per action ...
@@ -366,7 +378,7 @@ impl Focusable for TextInput {
 }
 ```
 
-Text style flows down by inheritance — `.line_height()`/`.text_size()` on the div are what the element reads via `window.line_height()`/`window.text_style()`. Embed with `.child(entity.clone())` (an `Entity<T: Render>` is an element). Focus at startup must be **deferred** — the window doesn't exist inside the build closure: `window.defer(cx, move |window, cx| focus_handle.focus(window, cx))` (or `window.focus(&handle, cx)` after the view exists).
+Text style flows down by inheritance — `.line_height()`/`.text_size()` on the div are what the element reads via `window.line_height()`/`window.text_style()`. Embed with `.child(entity.clone())` (an `Entity<T: Render>` is an element). For startup focus, call `window.focus(&handle, cx)` after creating the view in the window builder. If the constructor has no window, pass the handle to the caller or focus once on first render.
 
 ## 7. Cursor blink
 

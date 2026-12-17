@@ -18,6 +18,7 @@ Two layers:
 
 ## The module
 
+<!-- gpui-check: theme-module -->
 ```rust
 //! Design tokens. See the `gpui-style` skill for this module's conventions.
 
@@ -243,6 +244,7 @@ pub struct Theme {
     pub secondary_fg: Hsla,
     pub muted: Hsla,
     pub destructive: Hsla,
+    pub destructive_text: Hsla,
     pub destructive_fg: Hsla,
     pub input: Hsla,
     pub scrim: Hsla,
@@ -318,6 +320,7 @@ pub struct ThemeSpec {
     pub accent: Hsla,
     pub accent_foreground: Hsla,
     pub destructive: Hsla,
+    pub destructive_text: Hsla,
     pub destructive_foreground: Hsla,
 
     pub input: Hsla,
@@ -376,6 +379,7 @@ impl ThemeSpec {
             secondary_fg: self.secondary_foreground,
             muted: self.muted,
             destructive: self.destructive,
+            destructive_text: self.destructive_text,
             destructive_fg: self.destructive_foreground,
             input: self.input,
             scrim: Hsla { h: 0.0, s: 0.0, l: 0.0, a: 0.5 },
@@ -474,6 +478,9 @@ At the checked revision, `Hsla` implements `Serialize` and `Deserialize` via
 the config format. For a custom format such as `"oklch(0.54 0.22 293)"`, add a
 `#[serde(with = "…")]` adapter or a `SpecColor` newtype and convert in `resolve()`.
 
+When upgrading an existing theme file, add `destructive_text` for error labels
+and menu items. Check it against each surface and the composited subtle fill.
+
 For built-in presets without user configuration, skip `serde` and expose only
 `ThemeSpec::light()` / `::dark()`.
 
@@ -481,6 +488,7 @@ For built-in presets without user configuration, skip `serde` and expose only
 
 The pairing convention only pays off if it is enforced. Turn it into a test:
 
+<!-- gpui-check: theme-tests -->
 ```rust
 #[cfg(test)]
 mod tests {
@@ -494,9 +502,18 @@ mod tests {
             ("popover", theme.popover.bg, theme.popover.fg),
             ("sidebar", theme.sidebar.bg, theme.sidebar.fg),
             ("primary", theme.app.primary, theme.app.primary_fg),
+            ("primary/hover", theme.primary_hover, theme.app.primary_fg),
+            ("primary/active", theme.primary_active, theme.app.primary_fg),
             ("secondary", theme.secondary, theme.secondary_fg),
+            ("secondary/hover", theme.secondary_hover, theme.secondary_fg),
+            ("secondary/active", theme.secondary_active, theme.secondary_fg),
             ("accent", theme.app.accent, theme.app.accent_fg),
             ("destructive", theme.destructive, theme.destructive_fg),
+            ("destructive/hover", theme.destructive_hover, theme.destructive_fg),
+            ("app/error", theme.app.bg, theme.destructive_text),
+            ("popover/error", theme.popover.bg, theme.destructive_text),
+            ("app/badge", theme.app.bg.blend(theme.destructive_subtle), theme.destructive_text),
+            ("popover/error-hover", theme.popover.bg.blend(theme.destructive_subtle), theme.destructive_text),
         ];
         for (label, bg, fg) in pairs {
             let ratio = contrast(*bg, *fg);
@@ -519,11 +536,11 @@ Run it in CI. It catches the single most common theming regression: someone adju
 
 ## Extending the token set
 
-To add `success` / `warning` / `info`, add the full triple so they behave like `destructive`:
+To add `success` / `warning` / `info`, follow the same roles as `destructive`:
 
-1. `ThemeSpec`: `success`, `success_foreground`.
-2. `Theme`: `success`, `success_fg`, `success_hover`, `success_subtle`.
+1. `ThemeSpec`: `success`, `success_foreground`, `success_text`.
+2. `Theme`: `success`, `success_fg`, `success_text`, `success_hover`, `success_subtle`.
 3. `resolve()`: derive `success_hover` with `state_shift`, `success_subtle` with `alpha(.., d.subtle_alpha)`.
-4. Add the pair to the contrast test.
+4. Check both filled and text treatments in the contrast test.
 
 Resist adding per-state or per-component tokens (`button_bg`, `primary_hover_dark`). If a component needs a color that is not in the set, it almost always wants an existing role it has not considered — usually `muted`, `accent`, or a different surface.

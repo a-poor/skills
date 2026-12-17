@@ -55,7 +55,45 @@ The find/replace panel is *two more instances of your own single-line input* (qu
 
 ## Replace
 
-Replace is just the mutation funnel: `replace_current` = select the current match range, `replace_text_in_range(Some(range), replacement)`, advance to next; `replace_all` = apply ranges **in reverse order** (so earlier offsets stay valid) inside **one undo transaction** (undo.md), return the count. Respect read-only: replace controls disabled, find still works.
+Search results are byte ranges. Apply them to the same document revision that
+was searched. If the buffer has changed, refresh the matches first. Keep ranges
+in bytes through the editor's internal edit path. When using the
+[GPUI input handler](core-editing.md#3-entityinputhandler--the-ime-contract),
+convert both endpoints before passing an explicit range.
+
+<!-- gpui-check: search-range -->
+```rust
+use std::ops::Range;
+
+// For a small field. Use the rope's indexed conversions on large documents.
+fn match_range_utf16(text: &str, bytes: Range<usize>) -> Range<usize> {
+    let start = text[..bytes.start].encode_utf16().count();
+    start..start + text[bytes].encode_utf16().count()
+}
+
+#[test]
+fn replacement_after_emoji() {
+    let text = "🙂cat!";
+    let range = match_range_utf16(text, 4..7);
+    assert_eq!(range, 2..5);
+    let mut units: Vec<_> = text.encode_utf16().collect();
+    units.splice(range, "dog".encode_utf16());
+    assert_eq!(String::from_utf16(&units).unwrap(), "🙂dog!");
+}
+```
+
+For a single match on the example input, use the current content and a valid
+UTF-8 range from the matcher.
+
+```rust
+let range = match_range_utf16(&self.content, matched_bytes);
+self.replace_text_in_range(Some(range), replacement, window, cx);
+```
+
+Disable replacements in read-only mode. For replace-all, snapshot the sorted,
+non-overlapping ranges, apply them from the end in [one undo transaction](undo.md),
+and refresh the search session after the batch. Test replacing both occurrences
+in `🙂cat cat!` with `猫`, then undo once and verify the original text and selection.
 
 ## Scaling notes
 

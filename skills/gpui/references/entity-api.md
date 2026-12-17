@@ -180,13 +180,13 @@ cx.subscribe(&entity, |this, emitter, event: &SomeEvent, cx| {
 
 **Returns:** `Subscription` - Call `.detach()` to make permanent
 
-### cx.observe_new_entities()
+### cx.observe_new()
 
-Register callback for new entities of a type.
+Register on `App` for new entities of a type. The callback receives mutable state, an optional window, and the entity context.
 
 ```rust
-cx.observe_new_entities::<MyState>(|entity, cx| {
-    println!("New entity created: {:?}", entity.entity_id());
+cx.observe_new::<MyState>(|_state, _window, cx| {
+    println!("New entity created: {:?}", cx.entity_id());
 }).detach();
 ```
 
@@ -329,7 +329,7 @@ let strong: Option<Entity<T>> = weak.upgrade();
 
 ```rust
 let any: AnyEntity = entity.into();
-let typed: Option<Entity<T>> = any.downcast::<T>();
+let typed: Result<Entity<T>, AnyEntity> = any.downcast::<T>();
 ```
 
 ## Best Practice Guidelines

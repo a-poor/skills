@@ -12,7 +12,7 @@ The payoff is authoring, not fidelity:
 
 - Equal `L` means equal *perceived* lightness across hues. A blue and a yellow at `L = 0.6` look equally light — false in HSL. Contrast becomes predictable arithmetic.
 - You can build a coherent theme by **fixing the hue, varying L, and keeping C tiny**. That whisper of chroma in the neutrals is what makes a theme look designed rather than gray-plus-a-brand-color.
-- Dark mode becomes "flip the L values around the midpoint, then hand-correct the chroma."
+- Choose lightness and chroma independently for dark surfaces and check the resolved contrast.
 
 Useful reference points for neutrals (contrast against white):
 
@@ -36,7 +36,7 @@ Work in dependency order — later choices depend on earlier ones.
 3. **Elevation policy.** Do `card` and `popover` differ from `background`? Common choices: (a) background slightly off-white, card pure white; (b) all identical, separated by `border` alone. Decide once — it governs whether the UI reads as layered paper or flat regions.
 4. **Brand → `primary`.** Then author `primary_foreground` and check that pair first; it is the most-viewed combination in the product.
 5. **`ring`.** Usually `= primary`. Split it out if the brand color is too low-contrast to serve as a focus indicator.
-6. **`destructive`** (+ any `success`/`warning`/`info` you decide to add).
+6. **`destructive`** for solid fills and **`destructive_text`** for labels on surfaces (+ any `success`/`warning`/`info` you decide to add).
 7. **`accent` / `secondary`.** Points on the neutral ladder with a hint of the brand hue. `accent` sits just below `muted` in lightness; `secondary` at roughly `muted`.
 8. **`radius`.** One number. `px(0.)` = sharp and technical, `px(6.)` = neutral, `px(10.)` = friendly, `px(16.)` = soft. Highest personality-per-keystroke in the system.
 9. **Fonts.** Sans + mono family, then the size scale.
@@ -50,7 +50,7 @@ Work in dependency order — later choices depend on earlier ones.
 
 Light mode, hue `H`, small chroma:
 
-```
+```text
 background        L 0.99   c 0.002
 card / popover    L 1.00   c 0.000     ← raised surfaces get lighter
 sidebar           L 0.975  c 0.004     ← chrome recedes slightly
@@ -63,7 +63,7 @@ foreground        L 0.18   c 0.010
 
 Dark mode compresses into a narrower band and inverts the elevation direction:
 
-```
+```text
 background        L 0.16   c 0.008     ← darkest
 sidebar           L 0.185  c 0.008
 card              L 0.20   c 0.009
@@ -91,6 +91,7 @@ An optional refinement: make dark-mode borders semi-transparent white (`alpha(wh
 
 Cool-neutral base (hue 264°) with a blue brand (259°). Paste into `theme.rs`.
 
+<!-- gpui-check: theme-presets -->
 ```rust
 impl ThemeSpec {
     pub fn light() -> Self {
@@ -109,13 +110,14 @@ impl ThemeSpec {
             sidebar_border:      oklch(0.895, 0.008, 264.),
             sidebar_accent:      oklch(0.930, 0.014, 264.),
 
-            primary:             oklch(0.520, 0.200, 259.),
+            primary:             oklch(0.470, 0.200, 259.),
             primary_foreground:  oklch(0.985, 0.003, 259.),
             secondary:           oklch(0.960, 0.006, 264.),
             secondary_foreground:oklch(0.250, 0.015, 264.),
             accent:              oklch(0.955, 0.012, 264.),
             accent_foreground:   oklch(0.220, 0.020, 264.),
             destructive:         oklch(0.550, 0.200,  27.),
+            destructive_text:    oklch(0.490, 0.180,  27.),
             destructive_foreground: oklch(0.990, 0.005, 27.),
 
             input:               oklch(0.900, 0.008, 264.),
@@ -155,6 +157,7 @@ impl ThemeSpec {
             accent:              oklch(0.300, 0.016, 264.),
             accent_foreground:   oklch(0.970, 0.004, 264.),
             destructive:         oklch(0.550, 0.200,  27.),
+            destructive_text:    oklch(0.760, 0.140,  27.),
             destructive_foreground: oklch(0.990, 0.005, 27.),
 
             input:               oklch(0.300, 0.012, 264.),
